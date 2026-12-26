@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -36,7 +37,11 @@ class MainActivity : ComponentActivity() {
 fun ExposeAirApp() {
     var selected by remember { mutableStateOf("Home") }
     var message by remember { mutableStateOf("") }
-    var queued by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("expose_air_local", android.content.Context.MODE_PRIVATE) }
+    var queuedMessages by remember {
+        mutableStateOf(preferences.getStringSet("queued_messages", emptySet())?.toList() ?: emptyList())
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Gold, background = Navy, surface = Panel,
@@ -105,7 +110,7 @@ fun ExposeAirApp() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.WifiOff, contentDescription = null, tint = Gold, modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(7.dp))
-                                Text("Offline-ready interface • $queued queued", color = Gold, fontSize = 12.sp)
+                                Text("Offline-ready interface • ${queuedMessages.size} saved", color = Gold, fontSize = 12.sp)
                             }
                         }
                     }
@@ -125,10 +130,21 @@ fun ExposeAirApp() {
                                 )
                             )
                             Button(
-                                onClick = { if (message.isNotBlank()) { queued++; message = "" } },
+                                onClick = { if (message.isNotBlank()) { val updated = queuedMessages + message.trim(); queuedMessages = updated; preferences.edit().putStringSet("queued_messages", updated.toSet()).apply(); message = "" } },
                                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
                             ) { Icon(Icons.Default.Send, null); Spacer(Modifier.width(8.dp)); Text("Save to offline queue") }
-                            Text("This starter stores only a temporary on-screen queue. Secure device storage and delivery sync are not connected yet.", color = Muted, fontSize = 12.sp)
+                            Text("Saved messages stay on this device when you close the app. They are not delivered to other people yet.", color = Muted, fontSize = 12.sp)
+                            if (queuedMessages.isNotEmpty()) {
+                                Text("OFFLINE DRAFTS", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                queuedMessages.forEachIndexed { index, saved ->
+                                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                                        Text(saved, modifier = Modifier.fillMaxWidth().padding(14.dp), color = Color.White, fontSize = 14.sp)
+                                    }
+                                }
+                                TextButton(onClick = { queuedMessages = emptyList(); preferences.edit().remove("queued_messages").apply() }) {
+                                    Text("Clear saved drafts", color = Gold)
+                                }
+                            }
                         }
                         "Calls" -> FeatureCard("Voice & video calls", "Calling service will be connected in the next development phase.", Icons.Default.Call)
                         "Files" -> FeatureCard("Share photos, videos & files", "File picker, encrypted transfer and offline handoff are planned.", Icons.Default.AttachFile)
@@ -147,7 +163,7 @@ fun ExposeAirApp() {
                 }
                 item {
                     Text("BUILD STATUS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    Text("Starter app shell created. Internet messaging, accounts, real calls and nearby-device mesh are not active yet.", color = Muted, fontSize = 12.sp)
+                    Text("Offline message drafts now persist on this device. Internet delivery, accounts, real calls and nearby-device mesh are not active yet.", color = Muted, fontSize = 12.sp)
                 }
             }
         }
