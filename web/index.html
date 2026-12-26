@@ -30,6 +30,61 @@ button,input{font:inherit}button{border:0;border-radius:24px;background:var(--bl
 .chathead .backchat{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;background:#eef6ff;color:#087cf0;border-radius:50%;font-size:20px;flex:none}
 }
 @media(min-width:761px){.chathead .backchat{display:none}}
+
+/* EXPOSE AIR — imo-inspired messenger refresh */
+:root{--blue:#1684f8;--blue2:#0874e8;--ink:#202b3c;--muted:#929eae;--line:#edf0f4;--bg:#f7f8fa;--green:#20c879}
+body{background:#f7f8fa;color:#202b3c;font-family:Inter,Roboto,system-ui,-apple-system,sans-serif}
+header{height:60px;background:#fff;color:#1684f8;box-shadow:0 1px 0 #e9edf2;padding:0 max(16px,calc((100vw - 1180px)/2))}
+.brand{color:#1684f8;font-size:19px;letter-spacing:.015em}.logo{background:#1684f8;color:#fff;border:0;box-shadow:none;width:38px;height:38px}
+header .eyebrow{color:#8997a8}
+main{padding-top:16px}
+.card{border:0;border-radius:13px;box-shadow:0 1px 5px #1c35500b}
+.shell{grid-template-columns:390px minmax(0,1fr);gap:12px}
+.sidebar{gap:10px}
+.sidebar>.card:first-child{padding:12px 15px}
+.sidebar>.card:nth-child(2){padding:13px 14px}
+.sidebar>.card:nth-child(3){padding:13px 10px}
+.tabs{border-bottom:1px solid #edf0f4;gap:0;margin:0 0 8px}
+.tabs button{border-radius:0;background:transparent!important;color:#8996a7;padding:11px 16px;border-bottom:2px solid transparent}
+.tabs button.active{color:#1684f8;border-bottom-color:#1684f8;box-shadow:none}
+.people{gap:0}
+.person{border:0;border-radius:0;border-bottom:1px solid #f0f2f5;padding:13px 10px;background:#fff}
+.person:hover,.person.active{background:#f5faff;border-color:#edf1f5}
+.person b{font-size:14px;font-weight:650}
+.person small{font-size:12px;color:#9aa5b3}
+.avatar{width:50px;height:50px;border:0;background:linear-gradient(145deg,#d7eaff,#1684f8);color:#fff;font-size:17px}
+.stories{gap:16px;padding:7px 2px 12px}
+.story{font-size:11px;color:#778497;min-width:58px}
+.story .avatar{width:54px;height:54px;border:2px solid #1684f8;padding:2px;background:#dceeff;color:#1684f8}
+.chat{border:0;border-radius:13px}
+.chathead{min-height:66px;padding:12px 18px}
+.messages{background:#f5f7fa}
+.bubble{box-shadow:none;border:0;border-radius:18px;background:#fff}
+.bubble.mine{background:#dceeff;color:#183a60}
+.composer{padding:12px 14px}
+.composer .field{background:#f2f4f7;border:0}
+.bottomnav{background:#fff;border-top:1px solid #e9edf2}
+.bottomnav button{font-size:19px}
+.bottomnav button.selected{color:#1684f8}
+@media(max-width:760px){
+ header{height:56px;padding:0 14px}
+ header .brand{font-size:18px}
+ main{padding:0 0 12px}
+ .shell{display:block}
+ .sidebar{padding:0;gap:0}
+ .sidebar>.card{border-radius:0;box-shadow:none}
+ .sidebar>.card:first-child{display:none}
+ .sidebar>.card:nth-child(2){order:0;padding:12px 14px 8px;border-bottom:7px solid #f5f6f8}
+ .sidebar>.card:nth-child(3){order:0;padding:0 12px 8px}
+ .stories{padding:5px 2px 10px}
+ .person{padding:12px 5px}
+ .person .avatar{width:52px;height:52px}
+ .chat{border-radius:0;min-height:calc(100dvh - 122px)}
+ .chathead{border-bottom:1px solid #edf0f4}
+ .messages{background:#f5f7fa}
+ .bottomnav{height:60px}
+}
+
 </style></head><body>
 <header><div class="brand"><span class="logo">EA</span><span>EXPOSE AIR</span></div><div class="topactions"><span class="eyebrow">PRIVATE MESSENGER</span><button id="logout" class="secondary hidden">Sign out</button></div></header>
 <main>
