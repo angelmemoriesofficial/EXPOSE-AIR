@@ -1,6 +1,6 @@
 # EXPOSE AIR
 
-An EXPOSE cross-platform communication product, beginning with an Android app.
+A cross-platform communication product, beginning with an Android app.
 
 ## Product direction
 - Account sign-up and sign-in
@@ -19,13 +19,9 @@ The Supabase Kotlin client is configured in `app/src/main/java/com/expose/air/Ex
 ## Supabase setup
 The initial secure schema is in `supabase/migrations/202612260001_expose_air_initial_schema.sql`.
 
-To apply it:
-1. Open the EXPOSE AIR project in the Supabase Dashboard.
-2. Open **SQL Editor** and create a new query.
-3. Copy the full migration SQL file into the editor and run it.
-4. Confirm that `profiles`, `conversations`, `conversation_members` and `messages` tables exist, and that the private `air-files` bucket was created.
+The project owner confirmed that the migration was applied and verified that the `profiles`, `conversations`, `conversation_members` and `messages` tables exist with Row Level Security enabled, and that the private `air-files` bucket exists.
 
-The migration enables Row Level Security, adds membership-based message access, creates a private attachment bucket and enables Realtime for messages. The SQL has been committed to GitHub; it has **not** been executed against the live Supabase database yet.
+The migration also configures membership-based message access and Realtime for messages. Review policies and database changes before applying any future migration.
 
 ## Build
 Open this repository in Android Studio, install Android SDK 35 and JDK 17, then sync Gradle and run the `app` configuration on an Android device or emulator. GitHub Actions builds a debug APK on pushes to the main branch.
