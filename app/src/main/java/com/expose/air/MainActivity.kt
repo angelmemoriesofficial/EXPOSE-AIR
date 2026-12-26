@@ -73,7 +73,7 @@ fun ExposeAirApp() {
 
     MaterialTheme(colorScheme = lightColorScheme(
         primary = Gold, background = Navy, surface = Panel,
-        onPrimary = Color(0xFF172B4D), onBackground = Color(0xFF172B4D), onSurface = Color(0xFF172B4D)
+        onPrimary = Color.White, onBackground = Color(0xFF172B4D), onSurface = Color(0xFF172B4D)
     )) {
         Scaffold(
             containerColor = Navy,
