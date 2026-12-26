@@ -30,10 +30,10 @@ import io.github.jan.supabase.auth.providers.builtin.Email as EmailProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Navy = Color(0xFF07162F)
-private val Panel = Color(0xFF102746)
-private val Gold = Color(0xFFE7BD65)
-private val Muted = Color(0xFF9EB0C9)
+private val Navy = Color(0xFFF4F7FC)
+private val Panel = Color(0xFFFFFFFF)
+private val Gold = Color(0xFF1677F2)
+private val Muted = Color(0xFF718096)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun ExposeAirApp() {
-    var selected by remember { mutableStateOf("Home") }
+    var selected by remember { mutableStateOf("Chats") }
     var message by remember { mutableStateOf("") }
     var phoneNumber by remember { mutableStateOf("") }
     var selectedFile by remember { mutableStateOf<Uri?>(null) }
@@ -71,9 +71,9 @@ fun ExposeAirApp() {
         mutableStateOf(preferences.getStringSet("queued_messages", emptySet())?.toList() ?: emptyList())
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
+    MaterialTheme(colorScheme = lightColorScheme(
         primary = Gold, background = Navy, surface = Panel,
-        onPrimary = Navy, onBackground = Color.White, onSurface = Color.White
+        onPrimary = Color(0xFF172B4D), onBackground = Color(0xFF172B4D), onSurface = Color(0xFF172B4D)
     )) {
         Scaffold(
             containerColor = Navy,
@@ -106,7 +106,7 @@ fun ExposeAirApp() {
         ) { padding ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding)
-                    .background(Brush.verticalGradient(listOf(Navy, Color(0xFF0B2342)))),
+                    .background(Brush.verticalGradient(listOf(Navy, Color(0xFFEAF2FF)))),
                 contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
