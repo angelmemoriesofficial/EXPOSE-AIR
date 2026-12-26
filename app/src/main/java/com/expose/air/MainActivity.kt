@@ -30,10 +30,10 @@ import io.github.jan.supabase.auth.providers.builtin.Email as EmailProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Navy = Color(0xFFF4F7FC)
+private val Navy = Color(0xFFF2F6FC)
 private val Panel = Color(0xFFFFFFFF)
-private val Gold = Color(0xFF1677F2)
-private val Muted = Color(0xFF718096)
+private val Gold = Color(0xFF1684F8)
+private val Muted = Color(0xFF71839B)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,7 +106,7 @@ fun ExposeAirApp() {
         ) { padding ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding)
-                    .background(Brush.verticalGradient(listOf(Navy, Color(0xFFEAF2FF)))),
+                    .background(Brush.verticalGradient(listOf(Color(0xFFF7FAFF), Color(0xFFEAF3FF)))),
                 contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -115,10 +115,10 @@ fun ExposeAirApp() {
                         Box(
                             modifier = Modifier.size(46.dp).background(Gold, RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center
-                        ) { Text("EA", color = Navy, fontWeight = FontWeight.Black, fontSize = 18.sp) }
+                        ) { Text("EA", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp) }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("EXPOSE AIR", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color.White)
+                            Text("EXPOSE AIR", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color(0xFF172B4D))
                             Text("YOUR CONNECTION. YOUR CONTROL.", fontSize = 9.sp, color = Gold, letterSpacing = 1.2.sp)
                         }
                         IconButton(onClick = { selected = "Profile" }) {
@@ -129,11 +129,12 @@ fun ExposeAirApp() {
                 item {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Panel),
-                        shape = RoundedCornerShape(24.dp)
+                        shape = RoundedCornerShape(24.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
                     ) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("STAY CONNECTED", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text("Communication without limits.", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text("Communication without limits.", color = Color(0xFF172B4D), fontSize = 23.sp, fontWeight = FontWeight.Bold)
                             Text("Chat, call and share. Messages can be prepared offline and sent when a connection is available.", color = Muted, fontSize = 13.sp)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.WifiOff, contentDescription = null, tint = Gold, modifier = Modifier.size(17.dp))
@@ -166,7 +167,7 @@ fun ExposeAirApp() {
                                 Text("OFFLINE DRAFTS", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 queuedMessages.forEachIndexed { index, saved ->
                                     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
-                                        Text(saved, modifier = Modifier.fillMaxWidth().padding(14.dp), color = Color.White, fontSize = 14.sp)
+                                        Text(saved, modifier = Modifier.fillMaxWidth().padding(14.dp), color = Color(0xFF172B4D), fontSize = 14.sp)
                                     }
                                 }
                                 TextButton(onClick = { queuedMessages = emptyList(); preferences.edit().remove("queued_messages").apply() }) {
@@ -196,7 +197,7 @@ fun ExposeAirApp() {
                                 Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Choose photo / video / file")
                             }
                             if (selectedFile != null) {
-                                Text("SELECTED: $selectedFileName", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("SELECTED: $selectedFileName", color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold)
                                 Button(onClick = {
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                         type = context.contentResolver.getType(selectedFile!!) ?: "*/*"
@@ -296,7 +297,7 @@ private fun FeatureCard(title: String, detail: String, icon: androidx.compose.ui
             Icon(icon, null, tint = Gold, modifier = Modifier.size(34.dp))
             Spacer(Modifier.width(14.dp))
             Column {
-                Text(title, color = Color.White, fontWeight = FontWeight.Bold)
+                Text(title, color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
                 Text(detail, color = Muted, fontSize = 12.sp)
             }
         }
@@ -313,7 +314,7 @@ private fun FeatureTile(title: String, icon: androidx.compose.ui.graphics.vector
         Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null, tint = Gold, modifier = Modifier.size(28.dp))
             Spacer(Modifier.height(9.dp))
-            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(title, color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
     }
 }
