@@ -27,3 +27,6 @@ From this directory: `flutter pub get` then `flutter build apk --release`.
 
 ## Next stages
 Do not start Stage 2 until the owner has tested Stage 1 and approved the screens.
+
+
+Android platform scaffolding is generated automatically by the GitHub Actions APK workflow before release builds.
