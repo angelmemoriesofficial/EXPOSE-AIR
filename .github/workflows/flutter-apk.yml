@@ -49,7 +49,7 @@ jobs:
         working-directory: flutter_app
         shell: bash
         run: |
-          flutter create --platforms=android --org com --project-name exposeair .
+          flutter create --platforms=android --org com.expose --project-name air .
           python3 - <<'PY'
           from pathlib import Path
           import re
