@@ -1,6 +1,11 @@
 package com.expose.air
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -37,6 +42,18 @@ class MainActivity : ComponentActivity() {
 fun ExposeAirApp() {
     var selected by remember { mutableStateOf("Home") }
     var message by remember { mutableStateOf("") }
+    var phoneNumber by remember { mutableStateOf("") }
+    var selectedFile by remember { mutableStateOf<Uri?>(null) }
+    var selectedFileName by remember { mutableStateOf("") }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedFile = uri
+            selectedFileName = context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (cursor.moveToFirst() && nameIndex >= 0) cursor.getString(nameIndex) else null
+            } ?: "Selected file"
+        }
+    }
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("expose_air_local", android.content.Context.MODE_PRIVATE) }
     var queuedMessages by remember {
@@ -146,8 +163,42 @@ fun ExposeAirApp() {
                                 }
                             }
                         }
-                        "Calls" -> FeatureCard("Voice & video calls", "Calling service will be connected in the next development phase.", Icons.Default.Call)
-                        "Files" -> FeatureCard("Share photos, videos & files", "File picker, encrypted transfer and offline handoff are planned.", Icons.Default.AttachFile)
+                        "Calls" -> {
+                            FeatureCard("Make a phone call", "Open your phone dialer. In-app voice/video calling needs a secure calling server.", Icons.Default.Call)
+                            OutlinedTextField(
+                                value = phoneNumber, onValueChange = { phoneNumber = it },
+                                modifier = Modifier.fillMaxWidth(), label = { Text("Phone number") },
+                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = Muted, focusedLabelColor = Gold, cursorColor = Gold)
+                            )
+                            Button(onClick = {
+                                if (phoneNumber.isNotBlank()) {
+                                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(phoneNumber)}")))
+                                }
+                            }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
+                                Icon(Icons.Default.Call, null); Spacer(Modifier.width(8.dp)); Text("Open dialer")
+                            }
+                        }
+                        "Files" -> {
+                            FeatureCard("Choose and share files", "Select a photo, video or document, then share it using Android's share sheet.", Icons.Default.AttachFile)
+                            Button(onClick = { filePicker.launch(arrayOf("image/*", "video/*", "application/*", "text/*")) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
+                                Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Choose photo / video / file")
+                            }
+                            if (selectedFile != null) {
+                                Text("SELECTED: $selectedFileName", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Button(onClick = {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = context.contentResolver.getType(selectedFile!!) ?: "*/*"
+                                        putExtra(Intent.EXTRA_STREAM, selectedFile)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "Share with"))
+                                }, colors = ButtonDefaults.buttonColors(containerColor = Panel, contentColor = Gold)) {
+                                    Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("Share selected file")
+                                }
+                            }
+                            Text("This shares through apps installed on your phone. Direct EXPOSE AIR user-to-user transfer and offline nearby sharing are not connected yet.", color = Muted, fontSize = 12.sp)
+                        }
                         "Profile" -> FeatureCard("Your EXPOSE AIR profile", "Account sign-in, privacy and settings will be added with the backend.", Icons.Default.Person)
                         else -> {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
