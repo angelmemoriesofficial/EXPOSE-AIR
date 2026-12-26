@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -248,8 +249,15 @@ fun ExposeAirApp() {
                                                     "Account created successfully."
                                                 }
                                             } else {
-                                                authMessage = result.exception?.localizedMessage
-                                                    ?: "Authentication failed. Please try again."
+                                                val error = result.exception
+                                                val code = (error as? FirebaseAuthException)?.errorCode
+                                                authMessage = buildString {
+                                                    append(error?.localizedMessage ?: "Authentication failed. Please try again.")
+                                                    append(" [")
+                                                    append(error?.javaClass?.simpleName ?: "UnknownError")
+                                                    if (!code.isNullOrBlank()) append(" / ").append(code)
+                                                    append("]")
+                                                }
                                             }
                                         }
                                     }
