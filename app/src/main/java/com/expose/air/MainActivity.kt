@@ -23,6 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.launch
+import io.github.jan.supabase.auth.providers.Email
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -45,6 +48,13 @@ fun ExposeAirApp() {
     var phoneNumber by remember { mutableStateOf("") }
     var selectedFile by remember { mutableStateOf<Uri?>(null) }
     var selectedFileName by remember { mutableStateOf("") }
+    var authEmail by remember { mutableStateOf("") }
+    var authPassword by remember { mutableStateOf("") }
+    var authMessage by remember { mutableStateOf("") }
+    var authBusy by remember { mutableStateOf(false) }
+    var authMode by remember { mutableStateOf("Sign in") }
+    var signedIn by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -199,7 +209,64 @@ fun ExposeAirApp() {
                             }
                             Text("This shares through apps installed on your phone. Direct EXPOSE AIR user-to-user transfer and offline nearby sharing are not connected yet.", color = Muted, fontSize = 12.sp)
                         }
-                        "Profile" -> FeatureCard("Your EXPOSE AIR profile", "Account sign-in, privacy and settings will be added with the backend.", Icons.Default.Person)
+                        "Profile" -> {
+                            FeatureCard("EXPOSE AIR account", "Create an account or sign in to use your private communication space.", Icons.Default.Person)
+                            if (signedIn) {
+                                Text("You are signed in.", color = Gold, fontWeight = FontWeight.Bold)
+                                Button(onClick = {
+                                    scope.launch {
+                                        authBusy = true
+                                        try {
+                                            ExposeSupabase.client.auth.signOut()
+                                            signedIn = false
+                                            authMessage = "Signed out successfully."
+                                        } catch (e: Exception) {
+                                            authMessage = e.message ?: "Sign out failed."
+                                        } finally { authBusy = false }
+                                    }
+                                }, enabled = !authBusy, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("Sign out") }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = authMode == "Sign in", onClick = { authMode = "Sign in"; authMessage = "" }, label = { Text("Sign in") })
+                                    FilterChip(selected = authMode == "Create account", onClick = { authMode = "Create account"; authMessage = "" }, label = { Text("Create account") })
+                                }
+                                OutlinedTextField(value = authEmail, onValueChange = { authEmail = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Email address") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = Muted, focusedLabelColor = Gold, cursorColor = Gold))
+                                OutlinedTextField(value = authPassword, onValueChange = { authPassword = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = Muted, focusedLabelColor = Gold, cursorColor = Gold))
+                                Button(onClick = {
+                                    if (authEmail.isBlank() || authPassword.length < 6) {
+                                        authMessage = "Enter a valid email and a password with at least 6 characters."
+                                    } else {
+                                        scope.launch {
+                                            authBusy = true
+                                            authMessage = "Connecting securely…"
+                                            try {
+                                                if (authMode == "Sign in") {
+                                                    ExposeSupabase.client.auth.signInWith(Email) {
+                                                        email = authEmail.trim()
+                                                        password = authPassword
+                                                    }
+                                                    signedIn = true
+                                                    authMessage = "Signed in successfully."
+                                                } else {
+                                                    ExposeSupabase.client.auth.signUpWith(Email) {
+                                                        email = authEmail.trim()
+                                                        password = authPassword
+                                                    }
+                                                    authMessage = "Registration submitted. Verify your email if confirmation is enabled."
+                                                    authMode = "Sign in"
+                                                }
+                                            } catch (e: Exception) {
+                                                authMessage = e.message ?: "Authentication failed. Please try again."
+                                            } finally { authBusy = false }
+                                        }
+                                    }
+                                }, enabled = !authBusy, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
+                                    if (authBusy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) else Text(if (authMode == "Sign in") "Sign in" else "Create account")
+                                }
+                            }
+                            if (authMessage.isNotBlank()) Text(authMessage, color = if (authMessage.contains("success", true)) Gold else Muted, fontSize = 12.sp)
+                            Text("Use your own email. Never share your password with anyone.", color = Muted, fontSize = 11.sp)
+                        }
                         else -> {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 FeatureTile("Messages", Icons.Default.Chat, Modifier.weight(1f)) { selected = "Chats" }
