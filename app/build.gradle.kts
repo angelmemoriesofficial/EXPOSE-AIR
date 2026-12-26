@@ -5,6 +5,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+
+configurations.configureEach {
+    resolutionStrategy.force(
+        "androidx.browser:browser:1.8.0",
+        "androidx.lifecycle:lifecycle-runtime-compose:2.8.7",
+        "co.touchlab:kermit:2.0.4"
+    )
+}
+
 android {
     namespace = "com.expose.air"
     compileSdk = 35
