@@ -85,13 +85,80 @@ main{padding-top:16px}
  .bottomnav{height:60px}
 }
 
+
+/* Full imo-inspired EXPOSE AIR mobile messenger layout */
+:root{--blue:#1684f8;--ink:#202b3c;--muted:#929eae;--line:#edf0f4;--bg:#fff;--green:#20c879}
+body{background:#fff;color:var(--ink);font-family:Roboto,Inter,system-ui,-apple-system,sans-serif}
+header{height:58px;background:#fff;color:#1684f8;padding:0 16px;box-shadow:0 1px 0 #edf0f4}
+.brand{color:#1684f8;font-size:19px;letter-spacing:0}.logo{width:36px;height:36px;border:0;background:#1684f8;color:#fff;box-shadow:none}
+header .eyebrow{display:none}
+main{max-width:1100px;padding:12px 14px 30px}
+.card{border:0;border-radius:0;box-shadow:none;padding:0}
+.shell{grid-template-columns:390px minmax(0,1fr);gap:16px;min-height:75vh}
+.sidebar{gap:0}
+.sidebar>.card:first-child{padding:8px 12px;border-bottom:1px solid var(--line)}
+.sidebar>.card:nth-child(2){padding:12px 10px 9px;border-bottom:7px solid #f6f7f9}
+.sidebar>.card:nth-child(3){padding:0 8px}
+.tabs{display:flex;gap:26px;border-bottom:1px solid var(--line);margin:0 0 8px}
+.tabs button{background:transparent!important;color:#8b97a6;border-radius:0;padding:12px 2px 10px;border-bottom:2px solid transparent}
+.tabs button.active{color:var(--blue);border-bottom-color:var(--blue);box-shadow:none}
+.stories{gap:15px;padding:8px 2px 12px}
+.story{min-width:59px;color:#6f7c8e;font-size:11px}
+.story .avatar{width:54px;height:54px;margin:0 auto 5px;border:2px solid #1684f8;padding:2px;background:#e8f3ff;color:#1684f8}
+.people{gap:0}
+.person{display:flex;width:100%;border:0;border-radius:0;border-bottom:1px solid #f0f2f5;padding:12px 8px;background:#fff;color:var(--ink)}
+.person:hover,.person.active{background:#f7fbff}
+.person .avatar{width:52px;height:52px;background:#dceeff;color:#1684f8;border:0}
+.person b{font-size:14px;font-weight:650}
+.person small{font-size:12px;color:#9aa5b3}
+.chat{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.chathead{background:#fff;min-height:64px}
+.messages{background:#f5f7fa}
+.bubble{border:0;box-shadow:none;background:#fff}
+.bubble.mine{background:#dceeff}
+.composer{background:#fff}
+.composer .field{background:#f3f5f7;border:0}
+.bottomnav{background:#fff;border-top:1px solid #e9edf2}
+.bottomnav button{color:#8d99a8}.bottomnav button.selected{color:#1684f8}
+#findName{border-radius:12px}
+@media(max-width:760px){
+ body{padding-bottom:62px}
+ header{height:54px;padding:0 14px}
+ main{padding:0 0 12px}
+ .shell{display:block;min-height:0}
+ .sidebar{display:flex;gap:0;padding:0}
+ .sidebar>.card:first-child{display:none}
+ .sidebar>.card:nth-child(2){order:1;padding:8px 14px 5px;border-bottom:7px solid #f5f6f8}
+ .sidebar>.card:nth-child(3){order:2;padding:0 12px}
+ .stories{gap:14px;padding:8px 1px 10px}
+ .sidebar .tabs{gap:28px;margin-bottom:6px}
+ .sidebar .tabs button{font-size:14px;font-weight:650;padding:10px 2px}
+ .person{padding:11px 4px;min-height:74px}
+ .person .avatar{width:52px;height:52px}
+ .chat{display:none;border:0;border-radius:0;min-height:calc(100dvh - 116px)}
+ .shell.app-view-chat .sidebar{display:none}
+ .shell.app-view-chat .chat{display:flex}
+ .shell.app-view-chats .chat,.shell.app-view-contacts .chat,.shell.app-view-me .chat,.shell.app-view-calls .chat{display:none}
+ .shell.app-view-chats .sidebar>.card:nth-child(2){order:1}
+ .shell.app-view-chats .sidebar>.card:nth-child(3){order:2}
+ .shell.app-view-contacts .sidebar>.card:nth-child(2){display:none}
+ .shell.app-view-contacts .sidebar>.card:nth-child(3){display:block;padding-top:12px}
+ .shell.app-view-me .sidebar>.card:first-child{display:block;order:1}
+ .shell.app-view-me .sidebar>.card:nth-child(2),.shell.app-view-me .sidebar>.card:nth-child(3){display:none}
+ .shell.app-view-calls .sidebar{display:none}
+ .messages{flex:1;max-height:none;min-height:0}
+ .chathead{padding:10px 14px}
+ .bottomnav{height:60px}
+ .bottomnav button{min-width:62px;padding:5px 8px;font-size:20px}
+}
+
 </style></head><body>
 <header><div class="brand"><span class="logo">EA</span><span>EXPOSE AIR</span></div><div class="topactions"><span class="eyebrow">PRIVATE MESSENGER</span><button id="logout" class="secondary hidden">Sign out</button></div></header>
 <main>
 <section id="auth" class="card auth"><div class="eyebrow">WELCOME TO EXPOSE AIR</div><h2 id="authTitle">Sign in</h2><form id="authForm"><label>Email address</label><input class="field" id="email" type="email" autocomplete="email" required placeholder="you@example.com"><label>Password</label><input class="field" id="password" type="password" minlength="6" required placeholder="At least 6 characters"><div class="topactions"><button id="submit" type="submit">Sign in</button><button id="toggle" type="button" class="secondary">Create account</button></div></form><div id="authStatus" class="status" role="status"></div></section>
 <section id="app" class="shell hidden">
 <aside class="sidebar"><div class="card"><div class="profileline"><div><div class="eyebrow">YOUR ACCOUNT</div><strong id="myEmail"></strong></div><button id="profileBtn" class="secondary">Profile</button></div><div id="profilePanel" class="hidden"><label class="muted">Your username (letters, numbers, underscore)</label><input id="username" class="field" placeholder="yourname"><button id="saveProfile">Save username</button><div id="profileStatus" class="status"></div></div></div>
-<div class="card"><div class="eyebrow" style="margin-bottom:10px">MOMENTS</div><div class="stories"><div class="story"><div class="avatar">＋</div>Your story</div><div class="story"><div class="avatar online">EA</div>EXPOSE AIR</div><div class="story"><div class="avatar">A</div>Friends</div><div class="story"><div class="avatar">✦</div>Moments</div></div></div><div class="card"><div class="tabs"><button class="active" id="chatsTab">Chats</button><button class="inactive" id="peopleTab">Find people</button></div><div id="findPanel" class="hidden"><input id="findName" class="field" placeholder="Search username"><button id="findBtn">Search</button><div id="findResults" class="people"></div></div><div id="chatList" class="people" style="margin-top:10px"></div></div></aside>
+<div class="card"><div class="eyebrow" style="margin-bottom:10px">MOMENTS</div><div class="stories"><div class="story"><div class="avatar">＋</div>Your story</div><div class="story"><div class="avatar online">EA</div>EXPOSE AIR</div><div class="story"><div class="avatar">A</div>Friends</div><div class="story"><div class="avatar">✦</div>Moments</div></div></div><div class="card"><div class="tabs"><button class="active" id="chatsTab">Chats</button><button class="inactive" id="peopleTab">Find people</button></div><div id="findPanel" class="hidden"><input id="findName" class="field" placeholder="Search username"><button id="findBtn">Search</button><div id="findResults" class="people"></div></div><input id="chatSearch" class="field" placeholder="Search chats" style="margin:7px 0 5px;border-radius:12px;background:#f3f5f7;border:0"><div id="chatList" class="people" style="margin-top:2px"></div></div></aside>
 <section class="card chat"><div id="chatHead" class="chathead"><div><div class="eyebrow">EXPOSE AIR</div><strong>Private conversations</strong></div></div><div id="messages" class="messages"><div class="empty"><div><div class="avatar" style="margin:auto auto 12px">EA</div><h2>Your messages, your space.</h2><p class="muted">Find a person by username to start a private chat.</p></div></div></div><form id="composer" class="composer hidden"><input id="messageInput" class="field" maxlength="4000" autocomplete="off" placeholder="Write a message…"><button id="sendBtn">Send</button></form><div id="chatStatus" class="status" style="padding:0 14px"></div></section>
 </section>
 <nav class="bottomnav" aria-label="Main navigation"><button id="navChats" class="selected">◉<small>Chats</small></button><button id="navContacts">◎<small>Contacts</small></button><button id="navCalls">☎<small>Calls</small></button><button id="navMe">●<small>Me</small></button></nav>
@@ -113,7 +180,7 @@ $('saveProfile').onclick=async()=>{const username=$('username').value.trim().toL
 $('chatsTab').onclick=()=>{$('chatsTab').className='active';$('peopleTab').className='inactive';$('findPanel').classList.add('hidden');$('chatList').classList.remove('hidden')};
 $('peopleTab').onclick=()=>{$('peopleTab').className='active';$('chatsTab').className='inactive';$('findPanel').classList.remove('hidden');$('chatList').classList.add('hidden')};
 $('findBtn').onclick=async()=>{const q=$('findName').value.trim().replace(/^@/,'');if(q.length<3){setStatus('chatStatus','Enter at least 3 characters.');return}const {data,error}=await supabase.from('profiles').select('id,username,display_name').ilike('username',q).neq('id',me.id).limit(20);const box=$('findResults');box.innerHTML='';if(error){box.textContent=error.message;return}if(!data?.length){box.textContent='No matching users. Ask them to set a username first.';return}data.forEach(p=>{const b=document.createElement('button');b.className='person';b.innerHTML='<span class="avatar">'+esc((p.username||'U')[0].toUpperCase())+'</span><span><b>'+esc(p.display_name||p.username||'Member')+'</b><small>@'+esc(p.username||'')+'</small></span>';b.onclick=()=>startChat(p);box.append(b)})};
-async function loadChats(){const {data:members,error}=await supabase.from('conversation_members').select('conversation_id').eq('user_id',me.id);const list=$('chatList');list.innerHTML='';if(error){list.textContent='Chat setup needed: apply Supabase migration.';return}for(const m of members||[]){const {data:conv}=await supabase.from('conversations').select('id,title,is_group').eq('id',m.conversation_id).maybeSingle();if(!conv)continue;const {data:others}=await supabase.from('conversation_members').select('user_id').eq('conversation_id',conv.id).neq('user_id',me.id);let label=conv.title||'Group chat';if(others?.[0]){const {data:p}=await supabase.from('profiles').select('username,display_name').eq('id',others[0].user_id).maybeSingle();label=p?.display_name||p?.username||'EXPOSE AIR member'}const b=document.createElement('button');b.className='person'+(current?.id===conv.id?' active':'');b.innerHTML='<span class="avatar">'+esc(label[0]?.toUpperCase()||'E')+'</span><span><b>'+esc(label)+'</b><small>Open conversation</small></span>';b.onclick=()=>openChat(conv,label);list.append(b)}if(!list.children.length)list.innerHTML='<p class="muted" style="padding:10px">No chats yet. Use Find people.</p>'}
+async function loadChats(){const {data:members,error}=await supabase.from('conversation_members').select('conversation_id').eq('user_id',me.id);const list=$('chatList');list.innerHTML='';if(error){list.textContent='Chat setup needed: apply Supabase migration.';return}for(const m of members||[]){const {data:conv}=await supabase.from('conversations').select('id,title,is_group').eq('id',m.conversation_id).maybeSingle();if(!conv)continue;const {data:others}=await supabase.from('conversation_members').select('user_id').eq('conversation_id',conv.id).neq('user_id',me.id);let label=conv.title||'Group chat';if(others?.[0]){const {data:p}=await supabase.from('profiles').select('username,display_name').eq('id',others[0].user_id).maybeSingle();label=p?.display_name||p?.username||'EXPOSE AIR member'}const b=document.createElement('button');b.className='person'+(current?.id===conv.id?' active':'');b.innerHTML='<span class="avatar">'+esc(label[0]?.toUpperCase()||'E')+'</span><span><b>'+esc(label)+'</b><small>Open conversation</small></span>';b.onclick=()=>openChat(conv,label);list.append(b)}if(!list.children.length)list.innerHTML='<p class="muted" style="padding:16px 10px">No chats yet. Use Find people.</p>';const search=$('chatSearch');if(search)search.oninput=()=>{const q=search.value.toLowerCase();[...list.children].forEach(el=>el.classList.toggle('hidden',!el.textContent.toLowerCase().includes(q)))}}
 async function startChat(person){setStatus('chatStatus','Starting private chat…');const {data:existing}=await supabase.from('conversation_members').select('conversation_id').eq('user_id',me.id);for(const row of existing||[]){const {data:peer}=await supabase.from('conversation_members').select('user_id').eq('conversation_id',row.conversation_id).eq('user_id',person.id).maybeSingle();if(peer){const {data:c}=await supabase.from('conversations').select('id,title,is_group').eq('id',row.conversation_id).maybeSingle();if(c){await openChat(c,person.display_name||person.username);return}}}const {data:c,error}=await supabase.from('conversations').insert({created_by:me.id,title:null,is_group:false}).select().single();if(error){setStatus('chatStatus',error.message);return}const {error:memberError}=await supabase.from('conversation_members').insert([{conversation_id:c.id,user_id:me.id,role:'owner'},{conversation_id:c.id,user_id:person.id,role:'member'}]);if(memberError){setStatus('chatStatus',memberError.message);return}await loadChats();await openChat(c,person.display_name||person.username)}
 async function openChat(conv,label){current=conv;$('app').classList.remove('app-view-chats','app-view-contacts','app-view-me','app-view-calls');$('app').classList.add('app-view-chat');$('chatHead').innerHTML='<button class="backchat" id="backChat" aria-label="Back to chats">‹</button><span class="avatar">'+esc(label[0]?.toUpperCase()||'E')+'</span><div><strong>'+esc(label)+'</strong><div class="muted" style="font-size:12px">Private conversation</div></div>';$('backChat').onclick=()=>{ $('app').classList.remove('app-view-chat');$('app').classList.add('app-view-chats');navSet('navChats')};$('composer').classList.remove('hidden');await loadMessages();await loadChats();if(channel)await supabase.removeChannel(channel);channel=supabase.channel('air-chat-'+conv.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'conversation_id=eq.'+conv.id},payload=>{if(payload.new.sender_id!==me.id)loadMessages()}).subscribe();setStatus('chatStatus','')}
 async function loadMessages(){if(!current)return;const {data,error}=await supabase.from('messages').select('id,sender_id,body,created_at').eq('conversation_id',current.id).order('created_at',{ascending:true}).limit(200);const box=$('messages');box.innerHTML='';if(error){box.textContent=error.message;return}for(const m of data||[]){const d=document.createElement('div');d.className='bubble'+(m.sender_id===me.id?' mine':'');d.textContent=m.body||'Attachment';const time=document.createElement('time');time.textContent=new Date(m.created_at).toLocaleString();d.append(time);box.append(d)}box.scrollTop=box.scrollHeight}
