@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 const _blue = Color(0xFF0A66FF);
@@ -13,6 +14,7 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   bool signup = false;
   bool obscure = true;
+  bool busy = false;
   final name = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
@@ -26,9 +28,72 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void message(String text) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
     );
+  }
+
+  Future<void> submit() async {
+    final mail = email.text.trim();
+    final pass = password.text;
+    if (mail.isEmpty || !mail.contains('@')) {
+      message('সঠিক Email address লিখুন।');
+      return;
+    }
+    if (pass.length < 6) {
+      message('Password কমপক্ষে ৬ অক্ষরের হতে হবে।');
+      return;
+    }
+    if (signup && name.text.trim().isEmpty) {
+      message('আপনার নাম লিখুন।');
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      if (signup) {
+        final credential = await FirebaseAuth.instance
+            .createUserWithEmailAndPassword(email: mail, password: pass);
+        await credential.user?.updateDisplayName(name.text.trim());
+        await credential.user?.reload();
+        message('EXPOSE AIR account তৈরি হয়েছে।');
+      } else {
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: mail,
+          password: pass,
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      final text = switch (e.code) {
+        'email-already-in-use' => 'এই Email দিয়ে আগে account খোলা হয়েছে।',
+        'invalid-email' => 'Email address সঠিক নয়।',
+        'weak-password' => 'আরও শক্তিশালী Password দিন।',
+        'user-not-found' || 'wrong-password' || 'invalid-credential' =>
+          'Email অথবা Password সঠিক নয়।',
+        'network-request-failed' => 'Internet connection পরীক্ষা করুন।',
+        'too-many-requests' => 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে চেষ্টা করুন।',
+        _ => e.message ?? 'Login করা যায়নি। আবার চেষ্টা করুন।',
+      };
+      message(text);
+    } catch (_) {
+      message('সমস্যা হয়েছে। Internet ও Firebase সেটআপ পরীক্ষা করুন।');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> resetPassword() async {
+    final mail = email.text.trim();
+    if (mail.isEmpty || !mail.contains('@')) {
+      message('আগে Email address লিখুন।');
+      return;
+    }
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: mail);
+      message('Password reset link আপনার Email-এ পাঠানো হয়েছে।');
+    } on FirebaseAuthException catch (e) {
+      message(e.message ?? 'Reset link পাঠানো যায়নি।');
+    }
   }
 
   @override
@@ -74,20 +139,22 @@ class _AuthScreenState extends State<AuthScreen> {
                   icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined)),
               )),
             if (!signup) Align(alignment: Alignment.centerRight,
-              child: TextButton(onPressed: () => message('Password reset will work after Firebase is connected.'),
+              child: TextButton(onPressed: busy ? null : resetPassword,
                 child: const Text('Forgot password?'))),
             const SizedBox(height: 10),
-            FilledButton(onPressed: () => message('Firebase connection is pending. Account sign-in is not active yet.'),
+            FilledButton(onPressed: busy ? null : submit,
               style: FilledButton.styleFrom(backgroundColor: _blue, padding: const EdgeInsets.symmetric(vertical: 15),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-              child: Text(signup ? 'Create account' : 'Sign in', style: const TextStyle(fontWeight: FontWeight.w800))),
+              child: busy
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : Text(signup ? 'Create account' : 'Sign in', style: const TextStyle(fontWeight: FontWeight.w800))),
             const SizedBox(height: 14),
             Row(children: const [Expanded(child: Divider()), Padding(padding: EdgeInsets.symmetric(horizontal: 12),
               child: Text('OR', style: TextStyle(color: _muted, fontSize: 11))), Expanded(child: Divider())]),
             const SizedBox(height: 14),
-            OutlinedButton.icon(onPressed: () => message('Google sign-in will be enabled after Firebase and Google configuration.'),
+            OutlinedButton.icon(onPressed: null,
               icon: const Icon(Icons.g_mobiledata_rounded, size: 28, color: _ink),
-              label: const Text('Continue with Google', style: TextStyle(color: _ink, fontWeight: FontWeight.w700)),
+              label: const Text('Google sign-in setup pending', style: TextStyle(color: _muted, fontWeight: FontWeight.w700)),
               style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 13),
                 side: const BorderSide(color: Color(0xFFE5EAF2)),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)))),
@@ -95,7 +162,7 @@ class _AuthScreenState extends State<AuthScreen> {
             Center(child: Wrap(alignment: WrapAlignment.center, children: [
               Text(signup ? 'Already have an account? ' : "Don't have an account? ",
                 style: const TextStyle(color: _muted, fontSize: 13)),
-              GestureDetector(onTap: () => setState(() => signup = !signup),
+              GestureDetector(onTap: busy ? null : () => setState(() => signup = !signup),
                 child: Text(signup ? 'Sign in' : 'Sign up',
                   style: const TextStyle(color: _blue, fontSize: 13, fontWeight: FontWeight.w800))),
             ])),
