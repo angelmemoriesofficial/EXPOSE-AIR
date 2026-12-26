@@ -43,6 +43,10 @@ android {
                 storePassword = ciStorePassword
                 keyAlias = ciKeyAlias
                 keyPassword = ciKeyPassword
+                // Enable legacy v1 plus modern APK signing schemes for broad installer compatibility.
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
