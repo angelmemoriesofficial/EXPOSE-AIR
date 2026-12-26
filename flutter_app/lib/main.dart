@@ -196,7 +196,7 @@ class _ChatRoomPageState extends State<ChatRoomPage>{
           decoration:InputDecoration(hintText:'Message',filled:true,fillColor:page,contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:11),
             border:OutlineInputBorder(borderRadius:BorderRadius.circular(24),borderSide:BorderSide.none)))),
         const SizedBox(width:6),IconButton(onPressed:sending?null:send,icon:sending?const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send_rounded,color:blue))
-      ]))))
+      ])))
     ]));
 }
 
