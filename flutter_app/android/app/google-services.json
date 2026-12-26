@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "138495101529",
+    "project_id": "expose-air",
+    "storage_bucket": "expose-air.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:138495101529:android:4b2b99e74194dff90eff48",
+        "android_client_info": {
+          "package_name": "com.exposeair"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCOu2wtwfbgkmhvc8YU6RFDJfDmqGzyUM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
