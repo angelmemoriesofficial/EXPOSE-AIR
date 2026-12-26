@@ -22,6 +22,37 @@ jobs:
       - name: Generate Android platform files
         working-directory: flutter_app
         run: flutter create --platforms=android --org com.exposeair --project-name expose_air .
+      - name: Configure Google Services plugin
+        working-directory: flutter_app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path('android/settings.gradle.kts')
+          app = Path('android/app/build.gradle.kts')
+          if settings.exists():
+              s = settings.read_text()
+              marker = 'plugins {'
+              plugin = '    id("com.google.gms.google-services") version "4.4.2" apply false\n'
+              if plugin.strip() not in s:
+                  s = s.replace(marker, marker + '\n' + plugin.rstrip(), 1)
+              settings.write_text(s)
+              a = app.read_text()
+              if 'com.google.gms.google-services' not in a:
+                  a = a.replace('plugins {', 'plugins {\n    id("com.google.gms.google-services")', 1)
+              app.write_text(a)
+          else:
+              settings = Path('android/settings.gradle')
+              app = Path('android/app/build.gradle')
+              s = settings.read_text()
+              plugin = "    id 'com.google.gms.google-services' version '4.4.2' apply false\\n"
+              if 'com.google.gms.google-services' not in s:
+                  s = s.replace('plugins {', 'plugins {\\n' + plugin, 1)
+              settings.write_text(s)
+              a = app.read_text()
+              if 'com.google.gms.google-services' not in a:
+                  a = a.replace('plugins {', "plugins {\\n    id 'com.google.gms.google-services'", 1)
+              app.write_text(a)
+          PY
       - name: Set app display name
         working-directory: flutter_app
         run: sed -i 's/android:label="expose_air"/android:label="EXPOSE AIR"/' android/app/src/main/AndroidManifest.xml
@@ -37,6 +68,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: expose-air-stage1-apk
+          name: expose-air-firebase-auth-apk
           path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
