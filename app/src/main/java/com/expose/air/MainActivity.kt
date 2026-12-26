@@ -25,7 +25,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.coroutines.launch
-import io.github.jan.supabase.auth.providers.Email
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email as EmailProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -241,14 +242,14 @@ fun ExposeAirApp() {
                                             authMessage = "Connecting securely…"
                                             try {
                                                 if (authMode == "Sign in") {
-                                                    ExposeSupabase.client.auth.signInWith(Email) {
+                                                    ExposeSupabase.client.auth.signInWith(EmailProvider) {
                                                         email = authEmail.trim()
                                                         password = authPassword
                                                     }
                                                     signedIn = true
                                                     authMessage = "Signed in successfully."
                                                 } else {
-                                                    ExposeSupabase.client.auth.signUpWith(Email) {
+                                                    ExposeSupabase.client.auth.signUpWith(EmailProvider) {
                                                         email = authEmail.trim()
                                                         password = authPassword
                                                     }
