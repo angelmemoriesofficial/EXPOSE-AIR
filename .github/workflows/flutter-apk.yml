@@ -19,6 +19,12 @@ jobs:
           cache: true
       - name: Flutter version
         run: flutter --version
+      - name: Generate Android platform files
+        working-directory: flutter_app
+        run: flutter create --platforms=android --org com.exposeair --project-name expose_air .
+      - name: Set app display name
+        working-directory: flutter_app
+        run: sed -i 's/android:label="expose_air"/android:label="EXPOSE AIR"/' android/app/src/main/AndroidManifest.xml
       - name: Get packages
         working-directory: flutter_app
         run: flutter pub get
