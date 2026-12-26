@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.google.gms.google-services")
 }
 
 
@@ -43,6 +44,8 @@ kotlin {
 }
 
 dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:34.7.0"))
+    implementation("com.google.firebase:firebase-auth")
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.21")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation(platform("io.github.jan-tennert.supabase:bom:3.9.0"))
