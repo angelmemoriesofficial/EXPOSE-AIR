@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'auth_screen.dart';
 
@@ -120,7 +121,7 @@ class _ChatsPageState extends State<ChatsPage> {
       appBar: AppBar(
         toolbarHeight: 66,
         title: searching
-          ? TextField(controller: searchController, autofocus: true, style: const TextStyle(color: Colors.white),
+          ? TextField(controller: searchController, autofocus: true, onChanged: (_) => setState(() {}), style: const TextStyle(color: Colors.white),
               decoration: const InputDecoration(hintText: 'Search chats', hintStyle: TextStyle(color: Colors.white70), border: InputBorder.none))
           : const Text('EXPOSE AIR', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .3)),
         leading: Padding(padding: const EdgeInsets.all(9), child: UserAvatar(name: displayName(FirebaseAuth.instance.currentUser), size: 44)),
