@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'auth_screen.dart';
 
 const airBlue = Color(0xFF0A66FF);
@@ -7,7 +9,11 @@ const muted = Color(0xFF8993A5);
 const page = Color(0xFFF6F8FC);
 const green = Color(0xFF20C879);
 
-void main() => runApp(const ExposeAirApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(const ExposeAirApp());
+}
 
 class ExposeAirApp extends StatelessWidget {
   const ExposeAirApp({super.key});
@@ -29,9 +35,23 @@ class ExposeAirApp extends StatelessWidget {
           centerTitle: false,
         ),
       ),
-      home: const MainShell(),
+      home: const AuthGate(),
     );
   }
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+  @override
+  Widget build(BuildContext context) => StreamBuilder<User?>(
+    stream: FirebaseAuth.instance.authStateChanges(),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator(color: airBlue)));
+      }
+      return snapshot.data == null ? const AuthScreen() : const MainShell();
+    },
+  );
 }
 
 class MainShell extends StatefulWidget {
@@ -287,6 +307,7 @@ class MePage extends StatelessWidget {
       _setting(context, Icons.storage_rounded, 'Storage & Data', 'Manage files and data'),
       _setting(context, Icons.help_outline_rounded, 'Help & Feedback', 'Get support'),
       _setting(context, Icons.settings_outlined, 'Settings', 'App preferences'),
+      _setting(context, Icons.logout_rounded, 'Sign out', 'Sign out from this device'),
       const SizedBox(height: 12),
       const Center(child: Text('EXPOSE AIR  •  Design Preview', style: TextStyle(color: muted, fontSize: 11))),
     ]),
@@ -297,7 +318,9 @@ class MePage extends StatelessWidget {
     child: ListTile(leading: Icon(icon, color: airBlue), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
       subtitle: Text(sub, style: const TextStyle(color: muted, fontSize: 12)), trailing: const Icon(Icons.chevron_right, color: muted),
       onTap: () {
-        if (title == 'Sign in / Create account') {
+        if (title == 'Sign out') {
+          FirebaseAuth.instance.signOut();
+        } else if (title == 'Sign in / Create account') {
           Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
         } else {
           _notice(context, '$title will be enabled in a later stage');
