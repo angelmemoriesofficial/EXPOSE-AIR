@@ -21,7 +21,7 @@ jobs:
         run: flutter --version
       - name: Generate Android platform files
         working-directory: flutter_app
-        run: flutter create --platforms=android --org com.exposeair --project-name expose_air .
+        run: flutter create --platforms=android --org com --project-name exposeair .
       - name: Configure Google Services plugin
         working-directory: flutter_app
         run: |
