@@ -1,7 +1,6 @@
 package com.expose.air
 
 import io.github.jan.supabase.createSupabaseClient
-import io.github.jan.supabase.plugins.SupabasePlugin
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
