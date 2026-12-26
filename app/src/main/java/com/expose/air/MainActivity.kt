@@ -45,6 +45,7 @@ fun ExposeAirApp() {
     var phoneNumber by remember { mutableStateOf("") }
     var selectedFile by remember { mutableStateOf<Uri?>(null) }
     var selectedFileName by remember { mutableStateOf("") }
+    val context = LocalContext.current
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedFile = uri
@@ -54,7 +55,6 @@ fun ExposeAirApp() {
             } ?: "Selected file"
         }
     }
-    val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("expose_air_local", android.content.Context.MODE_PRIVATE) }
     var queuedMessages by remember {
         mutableStateOf(preferences.getStringSet("queued_messages", emptySet())?.toList() ?: emptyList())
