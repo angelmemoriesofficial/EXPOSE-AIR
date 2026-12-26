@@ -1,16 +1,16 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'auth_screen.dart';
 
 const blue = Color(0xFF0A66FF);
 const ink = Color(0xFF172033);
-const muted = Color(0xFF8993A5);
-const page = Color(0xFFF6F8FC);
+const muted = Color(0xFF8A94A6);
+const page = Color(0xFFF7F9FC);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Firebase is initialized by the Android Google Services configuration.
   await Firebase.initializeApp();
   runApp(const ExposeAirApp());
 }
@@ -19,10 +19,14 @@ class ExposeAirApp extends StatelessWidget {
   const ExposeAirApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'EXPOSE AIR', debugShowCheckedModeBanner: false,
-    theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: page,
+    title: 'EXPOSE AIR',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      scaffoldBackgroundColor: page,
       colorScheme: ColorScheme.fromSeed(seedColor: blue, primary: blue),
-      appBarTheme: const AppBarTheme(backgroundColor: blue, foregroundColor: Colors.white, elevation: 0)),
+      appBarTheme: const AppBarTheme(backgroundColor: blue, foregroundColor: Colors.white, elevation: 0),
+    ),
     home: const AuthGate(),
   );
 }
@@ -33,211 +37,379 @@ class AuthGate extends StatelessWidget {
   Widget build(BuildContext context) => StreamBuilder<User?>(
     stream: FirebaseAuth.instance.authStateChanges(),
     builder: (context, s) {
-      if (s.connectionState == ConnectionState.waiting) return const Scaffold(body: Center(child:CircularProgressIndicator()));
+      if (s.connectionState == ConnectionState.waiting) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
       return s.data == null ? const AuthScreen() : const MainShell();
     },
   );
 }
 
-String chatId(String a, String b) { final ids=[a,b]..sort(); return ids.join('_'); }
-String displayName(User? u) => (u?.displayName?.trim().isNotEmpty == true) ? u!.displayName!.trim() : (u?.email?.split('@').first ?? 'EXPOSE AIR user');
+String chatId(String a, String b) { final ids = [a, b]..sort(); return ids.join('_'); }
+String displayName(User? u) => (u?.displayName?.trim().isNotEmpty == true)
+    ? u!.displayName!.trim()
+    : (u?.email?.split('@').first ?? 'EXPOSE AIR user');
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
-  @override State<MainShell> createState()=>_MainShellState();
+  @override State<MainShell> createState() => _MainShellState();
 }
 class _MainShellState extends State<MainShell> {
-  int tab=0;
-  @override void initState(){ super.initState(); _ensureProfile(); }
+  int tab = 0;
+  String search = '';
+  @override void initState() { super.initState(); _ensureProfile(); }
   Future<void> _ensureProfile() async {
-    final u=FirebaseAuth.instance.currentUser; if(u==null)return;
+    final u = FirebaseAuth.instance.currentUser;
+    if (u == null) return;
     await FirebaseFirestore.instance.collection('users').doc(u.uid).set({
-      'uid':u.uid,'name':displayName(u),'email':u.email ?? '',
-      'updatedAt':FieldValue.serverTimestamp(),
-      'createdAt':FieldValue.serverTimestamp(),
-    },SetOptions(merge:true));
+      'uid': u.uid, 'name': displayName(u), 'email': u.email ?? '',
+      'updatedAt': FieldValue.serverTimestamp(),
+      'createdAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
   @override Widget build(BuildContext context) {
-    final pages=[const ChatsPage(),const ContactsPage(),const CallsPage(),const MePage()];
-    return Scaffold(body:IndexedStack(index:tab,children:pages),bottomNavigationBar:NavigationBar(
-      height:68,backgroundColor:Colors.white,selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),
-      destinations:const [
-        NavigationDestination(icon:Icon(Icons.chat_bubble_outline),selectedIcon:Icon(Icons.chat_bubble),label:'Chats'),
-        NavigationDestination(icon:Icon(Icons.people_outline),selectedIcon:Icon(Icons.people),label:'Contacts'),
-        NavigationDestination(icon:Icon(Icons.call_outlined),selectedIcon:Icon(Icons.call),label:'Calls'),
-        NavigationDestination(icon:Icon(Icons.person_outline),selectedIcon:Icon(Icons.person),label:'Me'),
-      ]));
+    final pages = [
+      ChatsPage(search: search),
+      const ContactsPage(),
+      const CallsPage(),
+      const MePage(),
+    ];
+    return Scaffold(
+      body: IndexedStack(index: tab, children: pages),
+      bottomNavigationBar: NavigationBar(
+        height: 68, backgroundColor: Colors.white, selectedIndex: tab,
+        onDestinationSelected: (v) => setState(() => tab = v),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Chats'),
+          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Contacts'),
+          NavigationDestination(icon: Icon(Icons.call_outlined), selectedIcon: Icon(Icons.call), label: 'Calls'),
+          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Me'),
+        ],
+      ),
+    );
   }
 }
 
 class UserAvatar extends StatelessWidget {
-  final String name; final double size;
-  const UserAvatar({super.key,required this.name,this.size=48});
-  @override Widget build(BuildContext context)=>CircleAvatar(radius:size/2,backgroundColor:const Color(0xFFE4EEFF),
-    child:Text(name.isEmpty?'?':name[0].toUpperCase(),style:TextStyle(color:blue,fontWeight:FontWeight.w800,fontSize:size*.38)));
+  final String name; final double size; final bool online;
+  const UserAvatar({super.key, required this.name, this.size = 48, this.online = false});
+  @override Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
+    CircleAvatar(radius: size / 2, backgroundColor: const Color(0xFFE5EEFF),
+      child: Text(name.isEmpty ? '?' : name[0].toUpperCase(),
+        style: TextStyle(color: blue, fontWeight: FontWeight.w800, fontSize: size * .38))),
+    if (online) Positioned(right: 0, bottom: 0, child: Container(
+      width: size * .25, height: size * .25,
+      decoration: BoxDecoration(color: const Color(0xFF22C55E), shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2)),
+    )),
+  ]);
 }
 
-class ChatsPage extends StatelessWidget {
-  const ChatsPage({super.key});
+class ChatsPage extends StatefulWidget {
+  final String search;
+  const ChatsPage({super.key, this.search = ''});
+  @override State<ChatsPage> createState() => _ChatsPageState();
+}
+class _ChatsPageState extends State<ChatsPage> {
+  bool searching = false;
+  final searchController = TextEditingController();
+  @override void dispose() { searchController.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) {
-    final uid=FirebaseAuth.instance.currentUser!.uid;
-    return Scaffold(appBar:AppBar(title:const Text('EXPOSE AIR',style:TextStyle(fontWeight:FontWeight.w900)),
-      actions:[IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ContactsPage(standalone:true))),icon:const Icon(Icons.add_comment_outlined))]),
-      body:StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
-        stream:FirebaseFirestore.instance.collection('chats').where('members',arrayContains:uid).snapshots(),
-        builder:(context,s){
-          if(s.hasError)return const Center(child:Text('চ্যাট লোড হয়নি। Firestore Rules পরীক্ষা করুন।'));
-          if(!s.hasData)return const Center(child:CircularProgressIndicator());
-          final docs=s.data!.docs.toList()..sort((a,b){
-            final at=a.data()['updatedAt'] as Timestamp?; final bt=b.data()['updatedAt'] as Timestamp?;
-            return (bt?.millisecondsSinceEpoch ?? 0).compareTo(at?.millisecondsSinceEpoch ?? 0);
-          });
-          if(docs.isEmpty)return const _EmptyState(icon:Icons.forum_outlined,title:'এখনো কোনো চ্যাট নেই',sub:'Contacts থেকে কাউকে খুঁজে প্রথম মেসেজ পাঠান।');
-          return ListView(children:docs.map((d){
-            final data=d.data(); final members=List<String>.from(data['members']??[]);
-            final other=members.firstWhere((x)=>x!=uid,orElse:()=>uid);
-            final names=Map<String,dynamic>.from(data['memberNames']??{});
-            final name=(names[other]??'EXPOSE AIR user').toString();
-            return ListTile(leading:UserAvatar(name:name),title:Text(name,style:const TextStyle(fontWeight:FontWeight.w700)),
-              subtitle:Text((data['lastMessage']??'Start chatting').toString(),maxLines:1,overflow:TextOverflow.ellipsis),
-              onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>ChatRoomPage(peerId:other,peerName:name))));
-          }).toList());
-        }));
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 66,
+        title: searching
+          ? TextField(controller: searchController, autofocus: true, style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(hintText: 'Search chats', hintStyle: TextStyle(color: Colors.white70), border: InputBorder.none))
+          : const Text('EXPOSE AIR', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .3)),
+        leading: Padding(padding: const EdgeInsets.all(9), child: UserAvatar(name: displayName(FirebaseAuth.instance.currentUser), size: 44)),
+        actions: [
+          IconButton(tooltip: 'Search', onPressed: () => setState(() { searching = !searching; searchController.clear(); }), icon: Icon(searching ? Icons.close : Icons.search)),
+          IconButton(tooltip: 'Add friend', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ContactsPage())), icon: const Icon(Icons.person_add_alt_1)),
+        ],
+      ),
+      body: Column(children: [
+        _StoriesStrip(),
+        const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 5), child: Row(children: [
+          Text('Messages', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: ink)),
+          Spacer(), Icon(Icons.more_horiz, color: muted),
+        ])),
+        Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance.collection('chats').where('members', arrayContains: uid).snapshots(),
+          builder: (context, s) {
+            if (s.hasError) return const _EmptyState(icon: Icons.cloud_off, title: 'Chats unavailable', sub: 'Firestore Rules পরীক্ষা করুন।');
+            if (!s.hasData) return const Center(child: CircularProgressIndicator());
+            final docs = s.data!.docs.toList()..sort((a, b) {
+              final at = a.data()['updatedAt'] as Timestamp?; final bt = b.data()['updatedAt'] as Timestamp?;
+              return (bt?.millisecondsSinceEpoch ?? 0).compareTo(at?.millisecondsSinceEpoch ?? 0);
+            });
+            final q = searchController.text.trim().toLowerCase();
+            final filtered = docs.where((d) {
+              final m = d.data(); final members = List<String>.from(m['members'] ?? []);
+              final other = members.firstWhere((x) => x != uid, orElse: () => uid);
+              final names = Map<String, dynamic>.from(m['memberNames'] ?? {});
+              final name = (names[other] ?? 'EXPOSE AIR user').toString().toLowerCase();
+              return q.isEmpty || name.contains(q) || (m['lastMessage'] ?? '').toString().toLowerCase().contains(q);
+            }).toList();
+            if (filtered.isEmpty) return const _EmptyState(icon: Icons.forum_outlined, title: 'No conversations yet', sub: 'Add a friend and start chatting.');
+            return ListView.separated(
+              padding: const EdgeInsets.only(top: 2, bottom: 12),
+              itemCount: filtered.length,
+              separatorBuilder: (_, __) => const Divider(height: 1, indent: 78, endIndent: 16, color: Color(0xFFEFF2F6)),
+              itemBuilder: (context, i) {
+                final data = filtered[i].data();
+                final members = List<String>.from(data['members'] ?? []);
+                final other = members.firstWhere((x) => x != uid, orElse: () => uid);
+                final names = Map<String, dynamic>.from(data['memberNames'] ?? {});
+                final name = (names[other] ?? 'EXPOSE AIR user').toString();
+                final stamp = data['updatedAt'] as Timestamp?;
+                final time = stamp == null ? '' : TimeOfDay.fromDateTime(stamp.toDate()).format(context);
+                return ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+                  leading: UserAvatar(name: name, size: 52),
+                  title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
+                  subtitle: Padding(padding: const EdgeInsets.only(top: 4), child: Text((data['lastMessage'] ?? 'Tap to say hello').toString(),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 13))),
+                  trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(time, style: const TextStyle(color: muted, fontSize: 11)),
+                    const SizedBox(height: 7),
+                    if ((data['unreadCount_$uid'] ?? 0) is int && (data['unreadCount_$uid'] ?? 0) > 0)
+                      Container(padding: const EdgeInsets.all(6), decoration: const BoxDecoration(color: blue, shape: BoxShape.circle),
+                        child: Text('${data['unreadCount_$uid']}', style: const TextStyle(color: Colors.white, fontSize: 10))),
+                  ]),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatRoomPage(peerId: other, peerName: name))),
+                );
+              },
+            );
+          },
+        )),
+      ]),
+    );
   }
+}
+
+class _StoriesStrip extends StatelessWidget {
+  final List<String> names = const ['Your story', 'Nadia', 'Rafi', 'Mitu', 'Sami'];
+  @override Widget build(BuildContext context) => Container(
+    color: Colors.white, padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+    child: SizedBox(height: 86, child: ListView.separated(
+      scrollDirection: Axis.horizontal, itemCount: names.length,
+      separatorBuilder: (_, __) => const SizedBox(width: 16),
+      itemBuilder: (context, i) => GestureDetector(
+        onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Stories feature will be connected in a later stage.'))),
+        child: SizedBox(width: 58, child: Column(children: [
+          Stack(children: [
+            Container(padding: const EdgeInsets.all(3), decoration: BoxDecoration(
+              shape: BoxShape.circle, border: Border.all(color: i == 0 ? const Color(0xFFD5DCE8) : blue, width: 2))),
+            Padding(padding: const EdgeInsets.all(4), child: UserAvatar(name: names[i], size: 46)),
+            if (i == 0) const Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 9, backgroundColor: blue,
+              child: Icon(Icons.add, size: 13, color: Colors.white))),
+          ]),
+          const SizedBox(height: 5),
+          Text(names[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: ink)),
+        ])),
+      ),
+    )),
+  );
 }
 
 class ContactsPage extends StatefulWidget {
-  final bool standalone;
-  const ContactsPage({super.key,this.standalone=false});
-  @override State<ContactsPage> createState()=>_ContactsPageState();
+  const ContactsPage({super.key});
+  @override State<ContactsPage> createState() => _ContactsPageState();
 }
-class _ContactsPageState extends State<ContactsPage>{
-  String query='';
-  @override Widget build(BuildContext context){
-    final uid=FirebaseAuth.instance.currentUser!.uid;
-    return Scaffold(appBar:AppBar(title:const Text('Find people')),
-      body:Column(children:[
-        Padding(padding:const EdgeInsets.all(16),child:TextField(onChanged:(v)=>setState(()=>query=v.trim().toLowerCase()),
-          decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'নাম বা Email দিয়ে খুঁজুন',filled:true,fillColor:Colors.white,
-            border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none)))),
-        Expanded(child:StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
-          stream:FirebaseFirestore.instance.collection('users').limit(100).snapshots(),
-          builder:(context,s){
-            if(s.hasError)return const Center(child:Text('Users লোড হয়নি। Firestore Rules পরীক্ষা করুন।'));
-            if(!s.hasData)return const Center(child:CircularProgressIndicator());
-            final users=s.data!.docs.where((d){
-              if(d.id==uid)return false; final m=d.data();
-              return query.isEmpty || (m['name']??'').toString().toLowerCase().contains(query) || (m['email']??'').toString().toLowerCase().contains(query);
-            }).toList();
-            if(users.isEmpty)return const _EmptyState(icon:Icons.person_search,title:'কাউকে পাওয়া যায়নি',sub:'অন্য নাম বা Email দিয়ে চেষ্টা করুন।');
-            return ListView(children:users.map((d){final m=d.data(); final name=(m['name']??'EXPOSE AIR user').toString();
-              return ListTile(leading:UserAvatar(name:name),title:Text(name,style:const TextStyle(fontWeight:FontWeight.w700)),
-                subtitle:Text((m['email']??'').toString()),trailing:const Icon(Icons.chat,color:blue),
-                onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>ChatRoomPage(peerId:d.id,peerName:name))));
-            }).toList());
-          })),
-      ]));
+class _ContactsPageState extends State<ContactsPage> {
+  int section = 0; String query = '';
+  final sections = const ['Contacts', 'Groups', 'Discover'];
+  @override Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Contacts', style: TextStyle(fontWeight: FontWeight.w800)),
+        actions: [IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invite link will be added in a later stage.'))), icon: const Icon(Icons.person_add_alt_1))]),
+      body: Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 8), child: TextField(
+          onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
+          decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Search people',
+            filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)))),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7), child: Row(children: List.generate(3, (i) =>
+          Expanded(child: GestureDetector(onTap: () => setState(() => section = i), child: Container(
+            margin: const EdgeInsets.only(right: 6), padding: const EdgeInsets.symmetric(vertical: 11),
+            decoration: BoxDecoration(color: section == i ? blue : Colors.white, borderRadius: BorderRadius.circular(12)),
+            child: Text(sections[i], textAlign: TextAlign.center, style: TextStyle(color: section == i ? Colors.white : ink, fontWeight: FontWeight.w700)))))))),
+        Expanded(child: section == 0 ? _contacts(uid) : _EmptyState(
+          icon: section == 1 ? Icons.groups_outlined : Icons.explore_outlined,
+          title: section == 1 ? 'Your groups' : 'Discover people',
+          sub: section == 1 ? 'Group creation will be connected in a later stage.' : 'People suggestions will appear here.',
+        )),
+      ]),
+    );
   }
+  Widget _contacts(String uid) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    stream: FirebaseFirestore.instance.collection('users').limit(150).snapshots(),
+    builder: (context, s) {
+      if (s.hasError) return const Center(child: Text('Contacts load হয়নি।'));
+      if (!s.hasData) return const Center(child: CircularProgressIndicator());
+      final users = s.data!.docs.where((d) {
+        if (d.id == uid) return false;
+        final m = d.data();
+        return query.isEmpty || (m['name'] ?? '').toString().toLowerCase().contains(query) || (m['email'] ?? '').toString().toLowerCase().contains(query);
+      }).toList();
+      if (users.isEmpty) return const _EmptyState(icon: Icons.person_search, title: 'No contacts found', sub: 'Try another name or email.');
+      return ListView.builder(itemCount: users.length, itemBuilder: (context, i) {
+        final d = users[i]; final name = (d.data()['name'] ?? 'EXPOSE AIR user').toString();
+        return ListTile(leading: UserAvatar(name: name), title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text((d.data()['email'] ?? '').toString()), trailing: const Icon(Icons.chat_bubble_outline, color: blue),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatRoomPage(peerId: d.id, peerName: name))));
+      });
+    },
+  );
 }
 
 class ChatRoomPage extends StatefulWidget {
-  final String peerId,peerName;
-  const ChatRoomPage({super.key,required this.peerId,required this.peerName});
-  @override State<ChatRoomPage> createState()=>_ChatRoomPageState();
+  final String peerId, peerName;
+  const ChatRoomPage({super.key, required this.peerId, required this.peerName});
+  @override State<ChatRoomPage> createState() => _ChatRoomPageState();
 }
-class _ChatRoomPageState extends State<ChatRoomPage>{
-  final input=TextEditingController(); bool sending=false;
-  String get uid=>FirebaseAuth.instance.currentUser!.uid;
-  String get cid=>chatId(uid,widget.peerId);
-  @override void dispose(){input.dispose();super.dispose();}
+class _ChatRoomPageState extends State<ChatRoomPage> {
+  final input = TextEditingController(); bool sending = false;
+  String get uid => FirebaseAuth.instance.currentUser!.uid;
+  String get cid => chatId(uid, widget.peerId);
+  @override void dispose() { input.dispose(); super.dispose(); }
   Future<void> send() async {
-    final text=input.text.trim(); if(text.isEmpty||sending)return;
-    setState(()=>sending=true); input.clear();
-    try{
-      final db=FirebaseFirestore.instance; final chat=db.collection('chats').doc(cid);
-      final me=FirebaseAuth.instance.currentUser!;
-      await chat.set({'members':[uid,widget.peerId]..sort(),
-        'memberNames':{uid:displayName(me),widget.peerId:widget.peerName},
-        'lastMessage':text,'updatedAt':FieldValue.serverTimestamp()},SetOptions(merge:true));
-      await chat.collection('messages').add({'senderId':uid,'text':text,'type':'text','createdAt':FieldValue.serverTimestamp()});
-    }catch(e){input.text=text;if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('মেসেজ পাঠানো যায়নি: $e')));}
-    finally{if(mounted)setState(()=>sending=false);}
+    final text = input.text.trim(); if (text.isEmpty || sending) return;
+    setState(() => sending = true); input.clear();
+    try {
+      final db = FirebaseFirestore.instance; final chat = db.collection('chats').doc(cid);
+      final me = FirebaseAuth.instance.currentUser!;
+      await chat.set({'members': [uid, widget.peerId]..sort(), 'memberNames': {uid: displayName(me), widget.peerId: widget.peerName},
+        'lastMessage': text, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+      await chat.collection('messages').add({'senderId': uid, 'text': text, 'type': 'text', 'createdAt': FieldValue.serverTimestamp()});
+    } catch (e) {
+      input.text = text;
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('মেসেজ পাঠানো যায়নি: $e')));
+    } finally { if (mounted) setState(() => sending = false); }
   }
-  @override Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:Row(children:[UserAvatar(name:widget.peerName,size:36),const SizedBox(width:10),
-      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(widget.peerName,style:const TextStyle(fontSize:16,fontWeight:FontWeight.w700)),
-        const Text('EXPOSE AIR',style:TextStyle(fontSize:10,color:Colors.white70))]))]),
-      actions:[IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CallPreviewPage(name:widget.peerName,video:false))),icon:const Icon(Icons.call)),
-        IconButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CallPreviewPage(name:widget.peerName,video:true))),icon:const Icon(Icons.videocam))]),
-    body:Column(children:[
-      Expanded(child:StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
-        stream:FirebaseFirestore.instance.collection('chats').doc(cid).collection('messages').orderBy('createdAt').snapshots(),
-        builder:(context,s){
-          if(s.hasError)return const Center(child:Text('মেসেজ লোড হয়নি। Firestore Rules পরীক্ষা করুন।'));
-          if(!s.hasData)return const Center(child:CircularProgressIndicator());
-          final docs=s.data!.docs;
-          if(docs.isEmpty)return const _EmptyState(icon:Icons.waving_hand,title:'কথা শুরু করুন',sub:'আপনার প্রথম মেসেজটি লিখুন।');
-          return ListView(reverse:false,padding:const EdgeInsets.all(14),children:docs.map((d){
-            final m=d.data(); final mine=m['senderId']==uid; final stamp=m['createdAt'] as Timestamp?;
-            final time=stamp==null?'':TimeOfDay.fromDateTime(stamp.toDate()).format(context);
-            return Align(alignment:mine?Alignment.centerRight:Alignment.centerLeft,child:Container(
-              constraints:const BoxConstraints(maxWidth:290),margin:const EdgeInsets.only(bottom:9),
-              padding:const EdgeInsets.symmetric(horizontal:14,vertical:10),
-              decoration:BoxDecoration(color:mine?blue:Colors.white,borderRadius:BorderRadius.circular(16)),
-              child:Column(crossAxisAlignment:CrossAxisAlignment.end,children:[
-                Text((m['text']??'').toString(),style:TextStyle(color:mine?Colors.white:ink,fontSize:15)),
-                const SizedBox(height:3),Text(time,style:TextStyle(color:mine?Colors.white70:muted,fontSize:10))
-              ])));
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Row(children: [
+      UserAvatar(name: widget.peerName, size: 38, online: true), const SizedBox(width: 10),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(widget.peerName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        const Text('EXPOSE AIR', style: TextStyle(fontSize: 10, color: Colors.white70)),
+      ])),
+    ]), actions: [
+      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CallPreviewPage(name: widget.peerName, video: false))), icon: const Icon(Icons.call)),
+      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CallPreviewPage(name: widget.peerName, video: true))), icon: const Icon(Icons.videocam)),
+    ]),
+    body: Column(children: [
+      Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('chats').doc(cid).collection('messages').orderBy('createdAt').snapshots(),
+        builder: (context, s) {
+          if (s.hasError) return const Center(child: Text('মেসেজ লোড হয়নি। Firestore Rules পরীক্ষা করুন।'));
+          if (!s.hasData) return const Center(child: CircularProgressIndicator());
+          final docs = s.data!.docs;
+          if (docs.isEmpty) return const _EmptyState(icon: Icons.waving_hand, title: 'Say hello!', sub: 'আপনার প্রথম মেসেজটি লিখুন।');
+          return ListView(padding: const EdgeInsets.all(14), children: docs.map((d) {
+            final m = d.data(); final mine = m['senderId'] == uid; final stamp = m['createdAt'] as Timestamp?;
+            final time = stamp == null ? '' : TimeOfDay.fromDateTime(stamp.toDate()).format(context);
+            return Align(alignment: mine ? Alignment.centerRight : Alignment.centerLeft, child: Container(
+              constraints: const BoxConstraints(maxWidth: 290), margin: const EdgeInsets.only(bottom: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(color: mine ? blue : Colors.white, borderRadius: BorderRadius.circular(18)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text((m['text'] ?? '').toString(), style: TextStyle(color: mine ? Colors.white : ink, fontSize: 15)),
+                const SizedBox(height: 3), Text(time, style: TextStyle(color: mine ? Colors.white70 : muted, fontSize: 10)),
+              ]),
+            ));
           }).toList());
-        })),
-      SafeArea(top:false,child:Container(color:Colors.white,padding:const EdgeInsets.fromLTRB(10,8,10,8),child:Row(children:[
-        Expanded(child:TextField(controller:input,minLines:1,maxLines:5,textInputAction:TextInputAction.send,onSubmitted:(_)=>send(),
-          decoration:InputDecoration(hintText:'Message',filled:true,fillColor:page,contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:11),
-            border:OutlineInputBorder(borderRadius:BorderRadius.circular(24),borderSide:BorderSide.none)))),
-        const SizedBox(width:6),IconButton(onPressed:sending?null:send,icon:sending?const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send_rounded,color:blue))
-      ])))
-    ]));
+        },
+      )),
+      SafeArea(top: false, child: Container(color: Colors.white, padding: const EdgeInsets.fromLTRB(7, 7, 7, 7), child: Row(children: [
+        IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Emoji picker will be added in a later stage.'))), icon: const Icon(Icons.emoji_emotions_outlined, color: muted)),
+        Expanded(child: TextField(controller: input, minLines: 1, maxLines: 5, textInputAction: TextInputAction.send,
+          onSubmitted: (_) => send(), decoration: InputDecoration(hintText: 'Message', filled: true, fillColor: page,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)))),
+        IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('File and voice sharing will be added in later stages.'))), icon: const Icon(Icons.attach_file, color: muted)),
+        IconButton(onPressed: sending ? null : send, icon: sending
+          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+          : const Icon(Icons.send_rounded, color: blue)),
+      ]))),
+    ]),
+  );
 }
 
-class CallsPage extends StatelessWidget{
+class CallsPage extends StatefulWidget {
   const CallsPage({super.key});
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Calls')),
-    body:const _EmptyState(icon:Icons.call_outlined,title:'Calls setup pending',sub:'Audio/video call চালু করতে কল-সার্ভিসের credentials ও setup লাগবে।'));
+  @override State<CallsPage> createState() => _CallsPageState();
 }
-class MePage extends StatelessWidget{
+class _CallsPageState extends State<CallsPage> {
+  int filter = 0;
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Calls', style: TextStyle(fontWeight: FontWeight.w800)),
+      actions: [IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Call history will be connected in Stage 5.'))), icon: const Icon(Icons.add_call))]),
+    body: Column(children: [
+      Padding(padding: const EdgeInsets.all(16), child: Row(children: ['All', 'Missed', 'Outgoing'].asMap().entries.map((e) =>
+        Expanded(child: GestureDetector(onTap: () => setState(() => filter = e.key), child: Container(
+          margin: const EdgeInsets.only(right: 7), padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(color: filter == e.key ? blue : Colors.white, borderRadius: BorderRadius.circular(12)),
+          child: Text(e.value, textAlign: TextAlign.center, style: TextStyle(color: filter == e.key ? Colors.white : ink, fontWeight: FontWeight.w700)),
+        )))).toList())),
+      const Expanded(child: _EmptyState(icon: Icons.call_outlined, title: 'No calls yet', sub: 'Your recent calls will appear here.')),
+    ]),
+  );
+}
+
+class MePage extends StatelessWidget {
   const MePage({super.key});
-  @override Widget build(BuildContext context){
-    final u=FirebaseAuth.instance.currentUser!;
-    return Scaffold(appBar:AppBar(title:const Text('Me')),
-      body:ListView(padding:const EdgeInsets.all(18),children:[
-        Card(color:Colors.white,child:Padding(padding:const EdgeInsets.all(22),child:Column(children:[
-          UserAvatar(name:displayName(u),size:76),const SizedBox(height:12),
-          Text(displayName(u),style:const TextStyle(fontWeight:FontWeight.w800,fontSize:20,color:ink)),
-          Text(u.email??'',style:const TextStyle(color:muted)),
+  @override Widget build(BuildContext context) {
+    final u = FirebaseAuth.instance.currentUser!;
+    return Scaffold(appBar: AppBar(title: const Text('Me', style: TextStyle(fontWeight: FontWeight.w800))),
+      body: ListView(padding: const EdgeInsets.all(18), children: [
+        Card(color: Colors.white, elevation: 0, child: Padding(padding: const EdgeInsets.all(24), child: Column(children: [
+          UserAvatar(name: displayName(u), size: 86), const SizedBox(height: 12),
+          Text(displayName(u), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20, color: ink)),
+          Text(u.email ?? '', style: const TextStyle(color: muted)),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile editing will be added in Stage 2.'))),
+            icon: const Icon(Icons.edit_outlined), label: const Text('Edit profile')),
         ]))),
-        const SizedBox(height:12),
-        ListTile(leading:const Icon(Icons.verified_user,color:blue),title:const Text('Account & Privacy'),subtitle:const Text('Your private account')),
-        ListTile(leading:const Icon(Icons.logout,color:blue),title:const Text('Sign out'),onTap:()=>FirebaseAuth.instance.signOut()),
-        const Center(child:Text('EXPOSE AIR',style:TextStyle(color:muted,fontSize:11)))
-      ]));
+        const SizedBox(height: 12),
+        _meItem(Icons.shield_outlined, 'Privacy & Security'),
+        _meItem(Icons.notifications_outlined, 'Notifications'),
+        _meItem(Icons.settings_outlined, 'Settings'),
+        ListTile(leading: const Icon(Icons.logout, color: blue), title: const Text('Sign out'), onTap: () => FirebaseAuth.instance.signOut()),
+        const Center(child: Padding(padding: EdgeInsets.all(16), child: Text('EXPOSE AIR', style: TextStyle(color: muted, fontSize: 11, letterSpacing: 2)))),
+      ]),
+    );
   }
+  Widget _meItem(IconData icon, String title) => ListTile(leading: Icon(icon, color: blue), title: Text(title), trailing: const Icon(Icons.chevron_right, color: muted),
+    onTap: () {});
 }
-class CallPreviewPage extends StatelessWidget{
-  final String name;final bool video;
-  const CallPreviewPage({super.key,required this.name,required this.video});
-  @override Widget build(BuildContext context)=>Scaffold(backgroundColor:const Color(0xFF071A3A),
-    body:SafeArea(child:Column(children:[const Spacer(),UserAvatar(name:name,size:110),const SizedBox(height:20),
-      Text(name,style:const TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.w800)),
-      Text(video?'Video call preview':'Audio call preview',style:const TextStyle(color:Colors.white70)),
-      const Text('Call service is not connected yet',style:TextStyle(color:Colors.white54,fontSize:12)),
-      const Spacer(),IconButton(onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.call_end,color:Colors.white,size:36)),const SizedBox(height:40)])));
+
+class CallPreviewPage extends StatelessWidget {
+  final String name; final bool video;
+  const CallPreviewPage({super.key, required this.name, required this.video});
+  @override Widget build(BuildContext context) => Scaffold(backgroundColor: const Color(0xFF071A3A),
+    body: SafeArea(child: Column(children: [
+      const Spacer(), UserAvatar(name: name, size: 112), const SizedBox(height: 20),
+      Text(name, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+      Text(video ? 'Video call' : 'Audio call', style: const TextStyle(color: Colors.white70)),
+      const SizedBox(height: 8), const Text('Call service will be connected in Stage 5.', style: TextStyle(color: Colors.white54, fontSize: 12)),
+      const Spacer(),
+      IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.call_end, color: Colors.white, size: 38)),
+      const SizedBox(height: 40),
+    ])),
+  );
 }
-class _EmptyState extends StatelessWidget{
-  final IconData icon;final String title,sub;
-  const _EmptyState({required this.icon,required this.title,required this.sub});
-  @override Widget build(BuildContext context)=>Center(child:Padding(padding:const EdgeInsets.all(28),child:Column(
-    mainAxisSize:MainAxisSize.min,children:[Icon(icon,size:52,color:blue.withOpacity(.65)),const SizedBox(height:14),
-      Text(title,textAlign:TextAlign.center,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w800,color:ink)),
-      const SizedBox(height:7),Text(sub,textAlign:TextAlign.center,style:const TextStyle(color:muted))])));
+
+class _EmptyState extends StatelessWidget {
+  final IconData icon; final String title, sub;
+  const _EmptyState({required this.icon, required this.title, required this.sub});
+  @override Widget build(BuildContext context) => Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(
+    mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 52, color: blue.withOpacity(.65)), const SizedBox(height: 14),
+      Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: ink)),
+      const SizedBox(height: 7), Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: muted)),
+    ],
+  )));
 }
