@@ -3,8 +3,6 @@ name: EXPOSE AIR Android Build
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,11 +10,29 @@ permissions:
 
 jobs:
   build:
-    name: Compile Android app
+    name: Build permanently signed APK
     runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/expose-air-upload.jks
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Verify signing secrets
+        shell: bash
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          test -s "$ANDROID_KEYSTORE_PATH"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -29,13 +45,13 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Assemble debug APK
-        run: gradle --no-daemon :app:assembleDebug
+      - name: Assemble signed debug APK
+        run: gradle --no-daemon :app:assembleDebug -PciVersionCode=${{ github.run_number + 2 }}
 
-      - name: Upload debug APK
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: expose-air-debug-apk
+          name: expose-air-signed-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
