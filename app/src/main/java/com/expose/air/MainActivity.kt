@@ -24,9 +24,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import kotlinx.coroutines.launch
-import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.providers.builtin.Email as EmailProvider
+import com.google.firebase.auth.FirebaseAuth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -57,6 +55,8 @@ fun ExposeAirApp() {
     var signedIn by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val firebaseAuth = remember { FirebaseAuth.getInstance() }
+    LaunchedEffect(firebaseAuth) { signedIn = firebaseAuth.currentUser != null }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedFile = uri
@@ -216,16 +216,9 @@ fun ExposeAirApp() {
                             if (signedIn) {
                                 Text("You are signed in.", color = Gold, fontWeight = FontWeight.Bold)
                                 Button(onClick = {
-                                    scope.launch {
-                                        authBusy = true
-                                        try {
-                                            ExposeSupabase.client.auth.signOut()
-                                            signedIn = false
-                                            authMessage = "Signed out successfully."
-                                        } catch (e: Exception) {
-                                            authMessage = e.message ?: "Sign out failed."
-                                        } finally { authBusy = false }
-                                    }
+                                    firebaseAuth.signOut()
+                                    signedIn = false
+                                    authMessage = "Signed out successfully."
                                 }, enabled = !authBusy, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("Sign out") }
                             } else {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -238,28 +231,26 @@ fun ExposeAirApp() {
                                     if (authEmail.isBlank() || authPassword.length < 6) {
                                         authMessage = "Enter a valid email and a password with at least 6 characters."
                                     } else {
-                                        scope.launch {
-                                            authBusy = true
-                                            authMessage = "Connecting securely…"
-                                            try {
-                                                if (authMode == "Sign in") {
-                                                    ExposeSupabase.client.auth.signInWith(EmailProvider) {
-                                                        email = authEmail.trim()
-                                                        password = authPassword
-                                                    }
-                                                    signedIn = true
-                                                    authMessage = "Signed in successfully."
+                                        authBusy = true
+                                        authMessage = "Connecting securely…"
+                                        val task = if (authMode == "Sign in") {
+                                            firebaseAuth.signInWithEmailAndPassword(authEmail.trim(), authPassword)
+                                        } else {
+                                            firebaseAuth.createUserWithEmailAndPassword(authEmail.trim(), authPassword)
+                                        }
+                                        task.addOnCompleteListener { result ->
+                                            authBusy = false
+                                            if (result.isSuccessful) {
+                                                signedIn = firebaseAuth.currentUser != null
+                                                authMessage = if (authMode == "Sign in") {
+                                                    "Signed in successfully."
                                                 } else {
-                                                    ExposeSupabase.client.auth.signUpWith(EmailProvider) {
-                                                        email = authEmail.trim()
-                                                        password = authPassword
-                                                    }
-                                                    authMessage = "Registration submitted. Verify your email if confirmation is enabled."
-                                                    authMode = "Sign in"
+                                                    "Account created successfully."
                                                 }
-                                            } catch (e: Exception) {
-                                                authMessage = e.message ?: "Authentication failed. Please try again."
-                                            } finally { authBusy = false }
+                                            } else {
+                                                authMessage = result.exception?.localizedMessage
+                                                    ?: "Authentication failed. Please try again."
+                                            }
                                         }
                                     }
                                 }, enabled = !authBusy, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
