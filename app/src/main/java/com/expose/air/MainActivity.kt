@@ -1,0 +1,184 @@
+package com.expose.air
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val Navy = Color(0xFF07162F)
+private val Panel = Color(0xFF102746)
+private val Gold = Color(0xFFE7BD65)
+private val Muted = Color(0xFF9EB0C9)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { ExposeAirApp() }
+    }
+}
+
+@Composable
+fun ExposeAirApp() {
+    var selected by remember { mutableStateOf("Home") }
+    var message by remember { mutableStateOf("") }
+    var queued by remember { mutableIntStateOf(0) }
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = Gold, background = Navy, surface = Panel,
+        onPrimary = Navy, onBackground = Color.White, onSurface = Color.White
+    )) {
+        Scaffold(
+            containerColor = Navy,
+            bottomBar = {
+                NavigationBar(containerColor = Panel, contentColor = Gold) {
+                    listOf("Home", "Chats", "Calls", "Files", "Profile").forEach { item ->
+                        val icon = when (item) {
+                            "Home" -> Icons.Default.Home
+                            "Chats" -> Icons.Default.Chat
+                            "Calls" -> Icons.Default.Call
+                            "Files" -> Icons.Default.Folder
+                            else -> Icons.Default.Person
+                        }
+                        NavigationBarItem(
+                            selected = selected == item,
+                            onClick = { selected = item },
+                            icon = { Icon(icon, contentDescription = item) },
+                            label = { Text(item) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Gold,
+                                selectedTextColor = Gold,
+                                indicatorColor = Navy,
+                                unselectedIconColor = Muted,
+                                unselectedTextColor = Muted
+                            )
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding)
+                    .background(Brush.verticalGradient(listOf(Navy, Color(0xFF0B2342)))),
+                contentPadding = PaddingValues(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(46.dp).background(Gold, RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) { Text("EA", color = Navy, fontWeight = FontWeight.Black, fontSize = 18.sp) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("EXPOSE AIR", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color.White)
+                            Text("YOUR CONNECTION. YOUR CONTROL.", fontSize = 9.sp, color = Gold, letterSpacing = 1.2.sp)
+                        }
+                        IconButton(onClick = { selected = "Profile" }) {
+                            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Gold)
+                        }
+                    }
+                }
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(24.dp)
+                    ) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("STAY CONNECTED", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Communication without limits.", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text("Chat, call and share. Messages can be prepared offline and sent when a connection is available.", color = Muted, fontSize = 13.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.WifiOff, contentDescription = null, tint = Gold, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text("Offline-ready interface • $queued queued", color = Gold, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text(selected.uppercase(), color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    when (selected) {
+                        "Chats" -> {
+                            OutlinedTextField(
+                                value = message, onValueChange = { message = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Write a message") },
+                                placeholder = { Text("Type something to queue…") },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Gold, unfocusedBorderColor = Muted,
+                                    focusedLabelColor = Gold, cursorColor = Gold
+                                )
+                            )
+                            Button(
+                                onClick = { if (message.isNotBlank()) { queued++; message = "" } },
+                                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                            ) { Icon(Icons.Default.Send, null); Spacer(Modifier.width(8.dp)); Text("Save to offline queue") }
+                            Text("This starter stores only a temporary on-screen queue. Secure device storage and delivery sync are not connected yet.", color = Muted, fontSize = 12.sp)
+                        }
+                        "Calls" -> FeatureCard("Voice & video calls", "Calling service will be connected in the next development phase.", Icons.Default.Call)
+                        "Files" -> FeatureCard("Share photos, videos & files", "File picker, encrypted transfer and offline handoff are planned.", Icons.Default.AttachFile)
+                        "Profile" -> FeatureCard("Your EXPOSE AIR profile", "Account sign-in, privacy and settings will be added with the backend.", Icons.Default.Person)
+                        else -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                FeatureTile("Messages", Icons.Default.Chat, Modifier.weight(1f)) { selected = "Chats" }
+                                FeatureTile("Voice call", Icons.Default.Call, Modifier.weight(1f)) { selected = "Calls" }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                FeatureTile("Share files", Icons.Default.Folder, Modifier.weight(1f)) { selected = "Files" }
+                                FeatureTile("Profile", Icons.Default.Person, Modifier.weight(1f)) { selected = "Profile" }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text("BUILD STATUS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Text("Starter app shell created. Internet messaging, accounts, real calls and nearby-device mesh are not active yet.", color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeatureCard(title: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = Gold, modifier = Modifier.size(34.dp))
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(title, color = Color.White, fontWeight = FontWeight.Bold)
+                Text(detail, color = Muted, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeatureTile(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Card(
+        onClick = onClick, modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, tint = Gold, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.height(9.dp))
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+    }
+}
