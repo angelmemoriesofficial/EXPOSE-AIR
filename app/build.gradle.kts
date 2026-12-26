@@ -6,7 +6,6 @@ plugins {
     id("com.google.gms.google-services")
 }
 
-
 configurations.configureEach {
     resolutionStrategy.force(
         "androidx.browser:browser:1.8.0",
@@ -14,6 +13,16 @@ configurations.configureEach {
         "co.touchlab:kermit:2.0.4"
     )
 }
+
+val ciVersionCode = providers.gradleProperty("ciVersionCode").orNull?.toInt() ?: 2
+val ciKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+val ciStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+val ciKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+val ciKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+val hasCiSigning = !ciKeystorePath.isNullOrBlank() &&
+    !ciStorePassword.isNullOrBlank() &&
+    !ciKeyAlias.isNullOrBlank() &&
+    !ciKeyPassword.isNullOrBlank()
 
 android {
     namespace = "com.expose.air"
@@ -23,8 +32,27 @@ android {
         applicationId = "com.expose.air"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        versionCode = ciVersionCode
         versionName = "0.1.0"
+    }
+
+    if (hasCiSigning) {
+        signingConfigs {
+            create("ci") {
+                storeFile = file(ciKeystorePath!!)
+                storePassword = ciStorePassword
+                keyAlias = ciKeyAlias
+                keyPassword = ciKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            if (hasCiSigning) {
+                signingConfig = signingConfigs.getByName("ci")
+            }
+        }
     }
 
     buildFeatures {
