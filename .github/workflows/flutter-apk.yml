@@ -1,73 +1,144 @@
 name: EXPOSE AIR Flutter APK
+
 on:
   push:
     branches: [flutter-stage1]
     paths:
       - 'flutter_app/**'
       - '.github/workflows/flutter-apk.yml'
+      - 'app/google-services.json'
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   build:
+    name: Build signed EXPOSE AIR Flutter APK
     runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/expose-air-upload.jks
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - name: Flutter version
-        run: flutter --version
-      - name: Generate Android platform files
-        working-directory: flutter_app
-        run: flutter create --platforms=android --org com --project-name exposeair .
-      - name: Configure Google Services plugin
-        working-directory: flutter_app
+
+      - name: Verify and decode existing EXPOSE AIR keystore
+        shell: bash
         run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          test -s "$ANDROID_KEYSTORE_PATH"
+          keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Existing EXPOSE AIR signing keystore verified."
+
+      - name: Generate Android project and configure Firebase
+        working-directory: flutter_app
+        shell: bash
+        run: |
+          flutter create --platforms=android --org com --project-name exposeair .
+          mkdir -p android/app
+          cp ../app/google-services.json android/app/google-services.json
           python3 - <<'PY'
           from pathlib import Path
-          settings = Path('android/settings.gradle.kts')
-          app = Path('android/app/build.gradle.kts')
-          if settings.exists():
-              s = settings.read_text()
-              marker = 'plugins {'
-              plugin = '    id("com.google.gms.google-services") version "4.4.2" apply false\n'
-              if plugin.strip() not in s:
-                  s = s.replace(marker, marker + '\n' + plugin.rstrip(), 1)
-              settings.write_text(s)
-              a = app.read_text()
-              if 'com.google.gms.google-services' not in a:
-                  a = a.replace('plugins {', 'plugins {\n    id("com.google.gms.google-services")', 1)
-              app.write_text(a)
-          else:
-              settings = Path('android/settings.gradle')
-              app = Path('android/app/build.gradle')
-              s = settings.read_text()
-              plugin = "    id 'com.google.gms.google-services' version '4.4.2' apply false\\n"
+          import re
+          settings_kts = Path('android/settings.gradle.kts')
+          app_kts = Path('android/app/build.gradle.kts')
+          settings_groovy = Path('android/settings.gradle')
+          app_groovy = Path('android/app/build.gradle')
+          if settings_kts.exists():
+              s = settings_kts.read_text()
+              plugin = '    id("com.google.gms.google-services") version "4.4.2" apply false'
               if 'com.google.gms.google-services' not in s:
                   s = s.replace('plugins {', 'plugins {\\n' + plugin, 1)
-              settings.write_text(s)
-              a = app.read_text()
-              if 'com.google.gms.google-services' not in a:
+              settings_kts.write_text(s)
+              a = app_kts.read_text()
+              a = re.sub(r'applicationId\\s*=\\s*"[^"]+"', 'applicationId = "com.expose.air"', a)
+              a = re.sub(r'namespace\\s*=\\s*"[^"]+"', 'namespace = "com.expose.air"', a)
+              a = re.sub(r'versionCode\\s*=\\s*flutter.versionCode', 'versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()', a)
+              if 'id("com.google.gms.google-services")' not in a:
+                  a = a.replace('plugins {', 'plugins {\\n    id("com.google.gms.google-services")', 1)
+              signing = '''
+          signingConfigs {
+              create("release") {
+                  storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                  storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                  keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                  keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+              }
+          }
+          '''
+              if 'create("release")' not in a:
+                  a = a.replace('buildTypes {', signing + '\\nbuildTypes {', 1)
+              if 'signingConfig = signingConfigs.getByName("release")' not in a:
+                  a = a.replace('release {', 'release {\\n            signingConfig = signingConfigs.getByName("release")', 1)
+              app_kts.write_text(a)
+          else:
+              s = settings_groovy.read_text()
+              if 'com.google.gms.google-services' not in s:
+                  s = s.replace('plugins {', "plugins {\\n    id 'com.google.gms.google-services' version '4.4.2' apply false", 1)
+              settings_groovy.write_text(s)
+              a = app_groovy.read_text()
+              a = re.sub(r"applicationId ['\"][^'\"]+['\"]", "applicationId 'com.expose.air'", a)
+              a = re.sub(r'versionCode flutter.versionCode', 'versionCode 1000 + System.getenv("GITHUB_RUN_NUMBER").toInteger()', a)
+              if "id 'com.google.gms.google-services'" not in a:
                   a = a.replace('plugins {', "plugins {\\n    id 'com.google.gms.google-services'", 1)
-              app.write_text(a)
+              signing = """
+          signingConfigs {
+              release {
+                  storeFile file(System.getenv('ANDROID_KEYSTORE_PATH'))
+                  storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                  keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                  keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+              }
+          }
+          """
+              if 'signingConfigs {' not in a:
+                  a = a.replace('buildTypes {', signing + '\\nbuildTypes {', 1)
+              if 'signingConfig signingConfigs.release' not in a:
+                  a = a.replace('release {', 'release {\\n            signingConfig signingConfigs.release', 1)
+              app_groovy.write_text(a)
           PY
-      - name: Set app display name
+
+      - name: Get packages and analyze Flutter source
         working-directory: flutter_app
-        run: sed -i 's/android:label="expose_air"/android:label="EXPOSE AIR"/' android/app/src/main/AndroidManifest.xml
-      - name: Get packages
-        working-directory: flutter_app
-        run: flutter pub get
-      - name: Analyze app source
-        working-directory: flutter_app
-        run: flutter analyze lib --no-fatal-infos
-      - name: Build APK
+        run: |
+          flutter pub get
+          flutter analyze lib --no-fatal-infos
+
+      - name: Build signed release APK
         working-directory: flutter_app
         run: flutter build apk --release
-      - name: Upload APK
+
+      - name: Verify APK signature and package
+        shell: bash
+        run: |
+          APK="flutter_app/build/app/outputs/flutter-apk/app-release.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          test -n "$AAPT"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          "$AAPT" dump badging "$APK" | head -n 5
+          sha256sum "$APK"
+
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: expose-air-firebase-auth-apk
+          name: expose-air-flutter-signed-apk
           path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
           retention-days: 14
