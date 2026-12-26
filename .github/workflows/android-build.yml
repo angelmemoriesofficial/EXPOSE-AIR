@@ -51,6 +51,18 @@ jobs:
       - name: Assemble signed debug APK
         run: gradle --no-daemon :app:assembleDebug -PciVersionCode=${{ github.run_number }}
 
+      - name: Verify APK signature and package metadata
+        shell: bash
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          test -n "$AAPT"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          "$AAPT" dump badging "$APK" | head -n 5
+          sha256sum "$APK"
+
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
