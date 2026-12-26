@@ -63,14 +63,14 @@ jobs:
               s = settings_kts.read_text()
               plugin = '    id("com.google.gms.google-services") version "4.4.2" apply false'
               if 'com.google.gms.google-services' not in s:
-                  s = s.replace('plugins {', 'plugins {\\n' + plugin, 1)
+                  s = s.replace('plugins {', 'plugins {\n' + plugin, 1)
               settings_kts.write_text(s)
               a = app_kts.read_text()
-              a = re.sub(r'applicationId\\s*=\\s*"[^"]+"', 'applicationId = "com.expose.air"', a)
-              a = re.sub(r'namespace\\s*=\\s*"[^"]+"', 'namespace = "com.expose.air"', a)
-              a = re.sub(r'versionCode\\s*=\\s*flutter.versionCode', 'versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()', a)
+              a = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.expose.air"', a)
+              a = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "com.expose.air"', a)
+              a = re.sub(r'versionCode\s*=\s*flutter.versionCode', 'versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()', a)
               if 'id("com.google.gms.google-services")' not in a:
-                  a = a.replace('plugins {', 'plugins {\\n    id("com.google.gms.google-services")', 1)
+                  a = a.replace('plugins {', 'plugins {\n    id("com.google.gms.google-services")', 1)
               signing = '''
           signingConfigs {
               create("release") {
@@ -82,20 +82,20 @@ jobs:
           }
           '''
               if 'create("release")' not in a:
-                  a = a.replace('buildTypes {', signing + '\\nbuildTypes {', 1)
+                  a = a.replace('buildTypes {', signing + '\nbuildTypes {', 1)
               if 'signingConfig = signingConfigs.getByName("release")' not in a:
-                  a = a.replace('release {', 'release {\\n            signingConfig = signingConfigs.getByName("release")', 1)
+                  a = a.replace('release {', 'release {\n            signingConfig = signingConfigs.getByName("release")', 1)
               app_kts.write_text(a)
           else:
               s = settings_groovy.read_text()
               if 'com.google.gms.google-services' not in s:
-                  s = s.replace('plugins {', "plugins {\\n    id 'com.google.gms.google-services' version '4.4.2' apply false", 1)
+                  s = s.replace('plugins {', "plugins {\n    id 'com.google.gms.google-services' version '4.4.2' apply false", 1)
               settings_groovy.write_text(s)
               a = app_groovy.read_text()
               a = re.sub(r"applicationId ['\"][^'\"]+['\"]", "applicationId 'com.expose.air'", a)
               a = re.sub(r'versionCode flutter.versionCode', 'versionCode 1000 + System.getenv("GITHUB_RUN_NUMBER").toInteger()', a)
               if "id 'com.google.gms.google-services'" not in a:
-                  a = a.replace('plugins {', "plugins {\\n    id 'com.google.gms.google-services'", 1)
+                  a = a.replace('plugins {', "plugins {\n    id 'com.google.gms.google-services'", 1)
               signing = """
           signingConfigs {
               release {
@@ -107,9 +107,9 @@ jobs:
           }
           """
               if 'signingConfigs {' not in a:
-                  a = a.replace('buildTypes {', signing + '\\nbuildTypes {', 1)
+                  a = a.replace('buildTypes {', signing + '\nbuildTypes {', 1)
               if 'signingConfig signingConfigs.release' not in a:
-                  a = a.replace('release {', 'release {\\n            signingConfig signingConfigs.release', 1)
+                  a = a.replace('release {', 'release {\n            signingConfig signingConfigs.release', 1)
               app_groovy.write_text(a)
           PY
 
