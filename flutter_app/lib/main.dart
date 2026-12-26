@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'auth_screen.dart';
 
 const airBlue = Color(0xFF0A66FF);
 const ink = Color(0xFF172033);
@@ -279,6 +280,7 @@ class MePage extends StatelessWidget {
           OutlinedButton.icon(onPressed: () => _notice(context, 'Profile editing comes in Stage 2'), icon: const Icon(Icons.edit_outlined), label: const Text('Edit profile')),
         ])),
       const SizedBox(height: 16),
+      _setting(context, Icons.login_rounded, 'Sign in / Create account', 'Login with email or Google'),
       _setting(context, Icons.qr_code_2_rounded, 'My QR code', 'Let friends add you'),
       _setting(context, Icons.notifications_none_rounded, 'Notifications', 'Message and call alerts'),
       _setting(context, Icons.lock_outline_rounded, 'Privacy & Security', 'Control your privacy'),
@@ -294,7 +296,13 @@ class MePage extends StatelessWidget {
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     child: ListTile(leading: Icon(icon, color: airBlue), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
       subtitle: Text(sub, style: const TextStyle(color: muted, fontSize: 12)), trailing: const Icon(Icons.chevron_right, color: muted),
-      onTap: () => _notice(context, '$title will be enabled in a later stage')),
+      onTap: () {
+        if (title == 'Sign in / Create account') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
+        } else {
+          _notice(context, '$title will be enabled in a later stage');
+        }
+      }),
   );
 }
 
