@@ -80,9 +80,17 @@ class Api(context: Context) {
         }
     }
 
-    fun rename(name: String) {
+    fun myProfile(): JSONObject {
         refresh()
-        call("/rest/v1/profiles?id=eq.$myId", JSONObject().put("display_name", name), "PATCH")
+        val rows = JSONArray(call("/rest/v1/profiles?id=eq.$myId&select=display_name,about,notification_tone,call_ringtone"))
+        return if (rows.length() > 0) rows.getJSONObject(0) else JSONObject()
+    }
+
+    fun saveProfile(name: String, about: String, notificationTone: String, callRingtone: String) {
+        refresh()
+        val body = JSONObject().put("display_name", name).put("about", about)
+            .put("notification_tone", notificationTone).put("call_ringtone", callRingtone)
+        call("/rest/v1/profiles?id=eq.$myId", body, "PATCH")
     }
 
     fun logout() {
