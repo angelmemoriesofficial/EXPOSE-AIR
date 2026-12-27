@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.google.firebase.auth.FirebaseAuth
+import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.launch
 import com.google.firebase.auth.FirebaseAuthException
