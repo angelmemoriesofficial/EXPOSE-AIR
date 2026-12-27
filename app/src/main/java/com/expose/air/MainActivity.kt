@@ -1,6 +1,9 @@
 package com.expose.air
 
 import android.os.Bundle
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.app.Activity
 import java.util.concurrent.TimeUnit
 import android.content.Intent
@@ -329,6 +332,7 @@ fun ExposeAirApp() {
                             Text("This shares through apps installed on your phone. Direct EXPOSE AIR user-to-user transfer and offline nearby sharing are not connected yet.", color = Muted, fontSize = 12.sp)
                         }
                         "Me", "Profile" -> {
+                            SoundSettingsCard()
                             ProfilePhotoCard(profilePhotoUri, onPhotoSelected = { uri -> profilePhotoUri = uri.toString(); profilePrefs.edit().putString("photo_uri", uri.toString()).apply() }, onPhotoRemoved = { profilePhotoUri = null; profilePrefs.edit().remove("photo_uri").apply() })
                             FeatureCard("EXPOSE AIR account", "Create an account or sign in to use your private communication space.", Icons.Default.Person)
                             PhoneOtpLoginPanel(firebaseAuth)
@@ -558,4 +562,84 @@ private fun PhoneOtpLoginPanel(auth: FirebaseAuth) {
             if (message.isNotBlank()) Text(message, color = Muted, fontSize = 12.sp)
         }
     }
+}
+
+
+@Composable
+private fun SoundSettingsCard() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("expose_air_sound", android.content.Context.MODE_PRIVATE) }
+    var notifications by remember { mutableStateOf(prefs.getBoolean("notifications", true)) }
+    var messageTone by remember { mutableStateOf(prefs.getBoolean("message_tone", true)) }
+    var callTone by remember { mutableStateOf(prefs.getBoolean("call_tone", true)) }
+    var toneStyle by remember { mutableStateOf(prefs.getString("tone_style", "EXPOSE Signature") ?: "EXPOSE Signature") }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("SOUND & NOTIFICATIONS", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
+            Text("EXPOSE AIR Signature Tone", color = Gold, fontWeight = FontWeight.SemiBold)
+            Text("নিজস্ব melody preview এবং sound preferences।", color = Muted, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Notifications", color = Color(0xFF172B4D)); Text("নোটিফিকেশন সাউন্ড পছন্দ", color = Muted, fontSize = 11.sp) }
+                Switch(checked = notifications, onCheckedChange = { notifications = it; prefs.edit().putBoolean("notifications", it).apply() })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Message tone", color = Color(0xFF172B4D)); Text("মেসেজের টোন", color = Muted, fontSize = 11.sp) }
+                Switch(checked = messageTone, onCheckedChange = { messageTone = it; prefs.edit().putBoolean("message_tone", it).apply() })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Call ringtone", color = Color(0xFF172B4D)); Text("কলের রিংটোন", color = Muted, fontSize = 11.sp) }
+                Switch(checked = callTone, onCheckedChange = { callTone = it; prefs.edit().putBoolean("call_tone", it).apply() })
+            }
+            Text("Tone style", color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold)
+            listOf("EXPOSE Signature", "EXPOSE Soft", "EXPOSE Pulse").forEach { style ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = toneStyle == style, onClick = { toneStyle = style; prefs.edit().putString("tone_style", style).apply() })
+                    Text(style, color = Color(0xFF172B4D), modifier = Modifier.weight(1f))
+                    if (toneStyle == style) Text("Selected", color = Gold, fontSize = 11.sp)
+                }
+            }
+            OutlinedButton(onClick = { playExposeSignatureTone(toneStyle) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.VolumeUp, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Preview EXPOSE tone")
+            }
+            Text("নোট: এই ভার্সনে সেটিংস ফোনে সেভ হয় এবং টোন preview চলে। Push notification ও incoming call-এর সঙ্গে tone যুক্ত করতে delivery code পরের ধাপে সংযোগ করতে হবে।", color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+private fun playExposeSignatureTone(style: String) {
+    Thread {
+        try {
+            val sampleRate = 22050
+            val notes = when (style) {
+                "EXPOSE Soft" -> listOf(523.25, 659.25, 783.99)
+                "EXPOSE Pulse" -> listOf(659.25, 659.25, 987.77)
+                else -> listOf(659.25, 783.99, 987.77, 783.99)
+            }
+            val segmentSamples = sampleRate / 5
+            val gapSamples = sampleRate / 30
+            val pcm = ShortArray(notes.size * (segmentSamples + gapSamples))
+            var offset = 0
+            notes.forEach { frequency ->
+                repeat(segmentSamples) { i ->
+                    val envelope = minOf(1.0, i / 500.0, (segmentSamples - i) / 700.0).coerceAtLeast(0.0)
+                    val sample = (kotlin.math.sin(2.0 * Math.PI * frequency * i / sampleRate) * envelope * 8500).toInt()
+                    pcm[offset++] = sample.toShort()
+                }
+                repeat(gapSamples) { pcm[offset++] = 0 }
+            }
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(pcm.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            track.write(pcm, 0, pcm.size)
+            track.play()
+            Thread.sleep((pcm.size * 1000L / sampleRate) + 150L)
+            track.stop()
+            track.release()
+        } catch (_: Exception) { }
+    }.start()
 }
