@@ -84,6 +84,12 @@ fun ExposeAirApp() {
     var authBusy by remember { mutableStateOf(false) }
     var authMode by remember { mutableStateOf("Sign in") }
     var signedIn by remember { mutableStateOf(false) }
+    var activeChatId by remember { mutableStateOf<String?>(null) }
+    var activeChatUid by remember { mutableStateOf<String?>(null) }
+    var activeChatName by remember { mutableStateOf("") }
+    var chatDraft by remember { mutableStateOf("") }
+    var chatMessages by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    var chatError by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val firestore = remember { FirebaseFirestore.getInstance() }
@@ -173,12 +179,6 @@ fun ExposeAirApp() {
     var queuedMessages by remember {
         mutableStateOf(preferences.getStringSet("queued_messages", emptySet())?.toList() ?: emptyList())
     }
-    var activeChatId by remember { mutableStateOf<String?>(null) }
-    var activeChatUid by remember { mutableStateOf<String?>(null) }
-    var activeChatName by remember { mutableStateOf("") }
-    var chatDraft by remember { mutableStateOf("") }
-    var chatMessages by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
-    var chatError by remember { mutableStateOf("") }
 
     MaterialTheme(colorScheme = lightColorScheme(
         primary = Gold, background = Navy, surface = Panel,
