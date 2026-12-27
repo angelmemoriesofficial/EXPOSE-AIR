@@ -7,8 +7,8 @@ service firebase.storage {
         && request.auth.uid in firestore.get(/databases/(default)/documents/chats/$(chatId)).data.members;
     }
     match /chat_media/{chatId}/{fileName} {
-      allow read, write: if chatMember(chatId)
-        && request.resource.size < 25 * 1024 * 1024;
+      allow read: if chatMember(chatId);
+      allow write: if chatMember(chatId) && request.resource.size < 25 * 1024 * 1024;
     }
     match /stories/{userId}/{fileName} {
       allow read: if signedIn();
