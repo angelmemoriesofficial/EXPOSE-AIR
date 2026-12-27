@@ -192,7 +192,7 @@ fun ExposeAirApp() {
                             if (savedContacts.isEmpty()) {
                                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
                                     Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = Gold, modifier = Modifier.size(34.dp))
+                                        Icon(Icons.Default.Chat, contentDescription = null, tint = Gold, modifier = Modifier.size(34.dp))
                                         Spacer(Modifier.height(8.dp))
                                         Text("No conversations yet", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
                                         Text("Open Contacts and add people to start.", color = Muted, fontSize = 12.sp)
