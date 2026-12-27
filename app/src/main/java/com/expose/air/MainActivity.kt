@@ -89,14 +89,38 @@ fun ExposeAirApp() {
     val firebaseAuth = remember { FirebaseAuth.getInstance() }
     LaunchedEffect(firebaseAuth) { signedIn = firebaseAuth.currentUser != null }
     LaunchedEffect(signedIn) {
-        if (signedIn) {
-            val userId = firebaseAuth.currentUser?.uid
-            if (userId != null) {
-                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                    firestore.collection("users").document(userId).collection("deviceTokens").document(token)
-                        .set(mapOf("token" to token, "platform" to "android", "updatedAt" to System.currentTimeMillis()))
-                }
+        val user = firebaseAuth.currentUser
+        val userId = user?.uid
+        if (signedIn && userId != null) {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                firestore.collection("users").document(userId).collection("deviceTokens").document(token)
+                    .set(mapOf("token" to token, "platform" to "android", "updatedAt" to System.currentTimeMillis()))
             }
+            try {
+                val userDoc = firestore.collection("users").document(userId).get().await()
+                val remotePhotoPath = userDoc.getString("profilePhotoPath")
+                if (!remotePhotoPath.isNullOrBlank()) {
+                    val bytes = ExposeSupabase.client.storage.from("air-files").downloadAuthenticated(remotePhotoPath)
+                    val cached = java.io.File(context.cacheDir, "expose_profile_$userId.jpg")
+                    cached.writeBytes(bytes)
+                    profilePhotoUri = Uri.fromFile(cached).toString()
+                    profilePrefs.edit().putString("photo_uri", profilePhotoUri).apply()
+                } else {
+                    profilePhotoUri = null
+                    profilePrefs.edit().remove("photo_uri").apply()
+                }
+                val soundPrefs = context.getSharedPreferences("expose_air_sound", android.content.Context.MODE_PRIVATE)
+                val editor = soundPrefs.edit()
+                userDoc.getBoolean("toneNotifications")?.let { editor.putBoolean("notifications", it) }
+                userDoc.getBoolean("toneMessage")?.let { editor.putBoolean("message_tone", it) }
+                userDoc.getBoolean("toneCall")?.let { editor.putBoolean("call_tone", it) }
+                userDoc.getString("toneStyle")?.let { editor.putString("tone_style", it) }
+                editor.apply()
+            } catch (e: Exception) {
+                authMessage = "Cloud sync হয়নি: ${e.localizedMessage ?: "network/storage error"}"
+            }
+        } else if (!signedIn) {
+            // Keep only this device's cached copy; the cloud copy remains private to the account.
         }
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -350,8 +374,61 @@ fun ExposeAirApp() {
                             Text("This shares through apps installed on your phone. Direct EXPOSE AIR user-to-user transfer and offline nearby sharing are not connected yet.", color = Muted, fontSize = 12.sp)
                         }
                         "Me", "Profile" -> {
-                            SoundSettingsCard()
-                            ProfilePhotoCard(profilePhotoUri, onPhotoSelected = { uri -> profilePhotoUri = uri.toString(); profilePrefs.edit().putString("photo_uri", uri.toString()).apply() }, onPhotoRemoved = { profilePhotoUri = null; profilePrefs.edit().remove("photo_uri").apply() })
+                            key(signedIn) {
+                                SoundSettingsCard(onSettingsChanged = { values ->
+                                    val uid = firebaseAuth.currentUser?.uid
+                                    if (uid != null) scope.launch {
+                                        try {
+                                            firestore.collection("users").document(uid).set(values + mapOf("updatedAt" to System.currentTimeMillis()), com.google.firebase.firestore.SetOptions.merge()).await()
+                                        } catch (e: Exception) {
+                                            authMessage = "Sound settings sync failed: ${e.localizedMessage ?: "try again"}"
+                                        }
+                                    }
+                                })
+                            }
+                            ProfilePhotoCard(profilePhotoUri, onPhotoSelected = { uri ->
+                                val uid = firebaseAuth.currentUser?.uid
+                                if (uid == null) {
+                                    authMessage = "ছবি অ্যাকাউন্টে Sync করতে আগে Login করুন।"
+                                } else {
+                                    authMessage = "Profile photo uploading…"
+                                    scope.launch {
+                                        try {
+                                            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                                ?: throw IllegalStateException("ছবি পড়া যায়নি")
+                                            require(bytes.size <= 10 * 1024 * 1024) { "ছবির সাইজ 10 MB-এর বেশি হতে পারবে না" }
+                                            val remotePath = "profiles/$uid/profile.jpg"
+                                            ExposeSupabase.client.storage.from("air-files").upload(remotePath, bytes) { upsert = true }
+                                            val cached = java.io.File(context.cacheDir, "expose_profile_$uid.jpg")
+                                            cached.writeBytes(bytes)
+                                            profilePhotoUri = Uri.fromFile(cached).toString()
+                                            profilePrefs.edit().putString("photo_uri", profilePhotoUri).apply()
+                                            firestore.collection("users").document(uid).set(
+                                                mapOf("profilePhotoPath" to remotePath, "updatedAt" to System.currentTimeMillis()),
+                                                com.google.firebase.firestore.SetOptions.merge()
+                                            ).await()
+                                            authMessage = "Profile photo account-এ Sync হয়েছে।"
+                                        } catch (e: Exception) {
+                                            authMessage = "Photo sync failed: ${e.localizedMessage ?: "try again"}"
+                                        }
+                                    }
+                                }
+                            }, onPhotoRemoved = {
+                                val uid = firebaseAuth.currentUser?.uid
+                                profilePhotoUri = null
+                                profilePrefs.edit().remove("photo_uri").apply()
+                                if (uid != null) scope.launch {
+                                    try {
+                                        ExposeSupabase.client.storage.from("air-files").delete("profiles/$uid/profile.jpg")
+                                        firestore.collection("users").document(uid).update(
+                                            mapOf("profilePhotoPath" to com.google.firebase.firestore.FieldValue.delete())
+                                        ).await()
+                                        authMessage = "Profile photo removed."
+                                    } catch (e: Exception) {
+                                        authMessage = "Cloud photo remove failed: ${e.localizedMessage ?: "try again"}"
+                                    }
+                                }
+                            })
                             FeatureCard("EXPOSE AIR account", "Create an account or sign in to use your private communication space.", Icons.Default.Person)
                             PhoneOtpLoginPanel(firebaseAuth)
                             if (signedIn) {
@@ -453,7 +530,7 @@ private fun ProfilePhotoCard(photoUri: String?, onPhotoSelected: (Uri) -> Unit, 
                 Button(onClick = { picker.launch(arrayOf("image/*")) }, colors = ButtonDefaults.buttonColors(containerColor = Gold)) { Text(if (photoUri == null) "Choose photo" else "Change photo") }
                 if (photoUri != null) TextButton(onClick = onPhotoRemoved) { Text("Remove", color = ExposeRed) }
             }
-            Text("ছবি এই ফোনে সংরক্ষিত থাকবে।", color = Muted, fontSize = 11.sp)
+            Text("Login থাকলে ছবিটি আপনার Private Account Storage-এ Sync হবে।", color = Muted, fontSize = 11.sp)
         }
     }
 }
@@ -584,34 +661,48 @@ private fun PhoneOtpLoginPanel(auth: FirebaseAuth) {
 
 
 @Composable
-private fun SoundSettingsCard() {
+private fun SoundSettingsCard(onSettingsChanged: (Map<String, Any>) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("expose_air_sound", android.content.Context.MODE_PRIVATE) }
     var notifications by remember { mutableStateOf(prefs.getBoolean("notifications", true)) }
     var messageTone by remember { mutableStateOf(prefs.getBoolean("message_tone", true)) }
     var callTone by remember { mutableStateOf(prefs.getBoolean("call_tone", true)) }
     var toneStyle by remember { mutableStateOf(prefs.getString("tone_style", "EXPOSE Signature") ?: "EXPOSE Signature") }
+    fun persist() {
+        onSettingsChanged(
+            mapOf(
+                "toneNotifications" to notifications,
+                "toneMessage" to messageTone,
+                "toneCall" to callTone,
+                "toneStyle" to toneStyle
+            )
+        )
+    }
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("SOUND & NOTIFICATIONS", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
             Text("EXPOSE AIR Signature Tone", color = Gold, fontWeight = FontWeight.SemiBold)
-            Text("নিজস্ব melody preview এবং sound preferences।", color = Muted, fontSize = 12.sp)
+            Text("আপনার সাউন্ড পছন্দ Login করা অ্যাকাউন্টে Sync হবে।", color = Muted, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Notifications", color = Color(0xFF172B4D)); Text("নোটিফিকেশন সাউন্ড পছন্দ", color = Muted, fontSize = 11.sp) }
-                Switch(checked = notifications, onCheckedChange = { notifications = it; prefs.edit().putBoolean("notifications", it).apply() })
+                Switch(checked = notifications, onCheckedChange = { notifications = it; prefs.edit().putBoolean("notifications", it).apply(); persist() })
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Message tone", color = Color(0xFF172B4D)); Text("মেসেজের টোন", color = Muted, fontSize = 11.sp) }
-                Switch(checked = messageTone, onCheckedChange = { messageTone = it; prefs.edit().putBoolean("message_tone", it).apply() })
+                Switch(checked = messageTone, onCheckedChange = { messageTone = it; prefs.edit().putBoolean("message_tone", it).apply(); persist() })
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Call ringtone", color = Color(0xFF172B4D)); Text("কলের রিংটোন", color = Muted, fontSize = 11.sp) }
-                Switch(checked = callTone, onCheckedChange = { callTone = it; prefs.edit().putBoolean("call_tone", it).apply() })
+                Switch(checked = callTone, onCheckedChange = { callTone = it; prefs.edit().putBoolean("call_tone", it).apply(); persist() })
             }
             Text("Tone style", color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold)
             listOf("EXPOSE Signature", "EXPOSE Soft", "EXPOSE Pulse").forEach { style ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = toneStyle == style, onClick = { toneStyle = style; prefs.edit().putString("tone_style", style).apply() })
+                    RadioButton(selected = toneStyle == style, onClick = {
+                        toneStyle = style
+                        prefs.edit().putString("tone_style", style).apply()
+                        persist()
+                    })
                     Text(style, color = Color(0xFF172B4D), modifier = Modifier.weight(1f))
                     if (toneStyle == style) Text("Selected", color = Gold, fontSize = 11.sp)
                 }
@@ -621,7 +712,7 @@ private fun SoundSettingsCard() {
                 Spacer(Modifier.width(8.dp))
                 Text("Preview EXPOSE tone")
             }
-            Text("নোট: এই ভার্সনে সেটিংস ফোনে সেভ হয় এবং টোন preview চলে। Push notification ও incoming call-এর সঙ্গে tone যুক্ত করতে delivery code পরের ধাপে সংযোগ করতে হবে।", color = Muted, fontSize = 11.sp)
+            Text("Cloud Sync ব্যবহার করতে Login থাকতে হবে। Push notification ও incoming call delivery-তে এই tone প্রয়োগ আলাদা ধাপ।", color = Muted, fontSize = 11.sp)
         }
     }
 }
