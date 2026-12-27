@@ -359,7 +359,38 @@ fun ExposeAirApp() {
 }
 
 @Composable
-private fun contextSafePlaceholder(): String? = null\n\nprivate fun loadExposeContacts(db: FirebaseFirestore, uid: String) {\n    db.collection("users").document(uid).collection("contacts").get().addOnSuccessListener { snap ->\n        savedContacts = snap.documents.map { d -> mapOf("uid" to d.id, "name" to (d.getString("name") ?: "EXPOSE AIR User"), "phone" to (d.getString("phone") ?: "")) }\n    }\n}\n\n@Composable\nprivate fun ProfilePhotoCard(photoUri: String?, onPhotoSelected: (Uri) -> Unit, onPhotoRemoved: () -> Unit) {\n    val context = LocalContext.current\n    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->\n        if (uri != null) { try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }; onPhotoSelected(uri) }\n    }\n    val bitmap = remember(photoUri) {\n        if (photoUri == null) null else try { context.contentResolver.openInputStream(Uri.parse(photoUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } } catch (_: Exception) { null }\n    }\n    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {\n        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {\n            if (bitmap != null) Image(bitmap = bitmap, contentDescription = "Profile photo", modifier = Modifier.size(104.dp).background(Navy, CircleShape))\n            else Box(Modifier.size(104.dp).background(Navy, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Default.Person, null, tint = Gold, modifier = Modifier.size(56.dp)) }\n            Text("PROFILE PHOTO", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)\n            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n                Button(onClick = { picker.launch(arrayOf("image/*")) }, colors = ButtonDefaults.buttonColors(containerColor = Gold)) { Text(if (photoUri == null) "Choose photo" else "Change photo") }\n                if (photoUri != null) TextButton(onClick = onPhotoRemoved) { Text("Remove", color = ExposeRed) }\n            }\n            Text("ছবি এই ফোনে সংরক্ষিত থাকবে।", color = Muted, fontSize = 11.sp)\n        }\n    }\n}\n\n@Composable\nprivate fun FeatureCard(title: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private fun contextSafePlaceholder(): String? = null
+
+private fun loadExposeContacts(db: FirebaseFirestore, uid: String, onLoaded: (List<Map<String, String>>) -> Unit) {
+    db.collection("users").document(uid).collection("contacts").get().addOnSuccessListener { snap ->
+        onLoaded(snap.documents.map { d -> mapOf("uid" to d.id, "name" to (d.getString("name") ?: "EXPOSE AIR User"), "phone" to (d.getString("phone") ?: "")) })
+    }
+}
+
+@Composable
+private fun ProfilePhotoCard(photoUri: String?, onPhotoSelected: (Uri) -> Unit, onPhotoRemoved: () -> Unit) {
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }; onPhotoSelected(uri) }
+    }
+    val bitmap = remember(photoUri) {
+        if (photoUri == null) null else try { context.contentResolver.openInputStream(Uri.parse(photoUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } } catch (_: Exception) { null }
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (bitmap != null) Image(bitmap = bitmap, contentDescription = "Profile photo", modifier = Modifier.size(104.dp).background(Navy, CircleShape))
+            else Box(Modifier.size(104.dp).background(Navy, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Default.Person, null, tint = Gold, modifier = Modifier.size(56.dp)) }
+            Text("PROFILE PHOTO", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { picker.launch(arrayOf("image/*")) }, colors = ButtonDefaults.buttonColors(containerColor = Gold)) { Text(if (photoUri == null) "Choose photo" else "Change photo") }
+                if (photoUri != null) TextButton(onClick = onPhotoRemoved) { Text("Remove", color = ExposeRed) }
+            }
+            Text("ছবি এই ফোনে সংরক্ষিত থাকবে।", color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable\nprivate fun FeatureCard(title: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = Gold, modifier = Modifier.size(34.dp))
