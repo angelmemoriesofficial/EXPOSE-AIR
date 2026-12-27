@@ -125,10 +125,23 @@ jobs:
               'android.permission.READ_MEDIA_VIDEO',
               'android.permission.READ_MEDIA_AUDIO',
               'android.permission.RECORD_AUDIO',
+              'android.permission.CAMERA',
+              'android.permission.ACCESS_NETWORK_STATE',
+              'android.permission.CHANGE_NETWORK_STATE',
+              'android.permission.MODIFY_AUDIO_SETTINGS',
           ]
           additions = ''.join(f'    <uses-permission android:name="{x}" />\\n' for x in permissions if x not in s)
-          s = s.replace('<application', additions + '    <application', 1)
+          features = '    <uses-feature android:name="android.hardware.camera" android:required="false" />\\n    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />\\n'
+          if 'android.hardware.camera' not in s:
+              s = s.replace('<application', features + additions + '    <application', 1)
+          else:
+              s = s.replace('<application', additions + '    <application', 1)
           p.write_text(s)
+          gradle = Path('android/app/build.gradle.kts')
+          if gradle.exists():
+              a = gradle.read_text()
+              a = a.replace('minSdk = flutter.minSdkVersion', 'minSdk = 23')
+              gradle.write_text(a)
           PY
 
       - name: Get packages and analyze Flutter source
