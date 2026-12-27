@@ -78,6 +78,11 @@ fun Home(api: Api, logout: () -> Unit) {
     var people by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     var msg by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
+    var about by remember { mutableStateOf("") }
+    var notificationTone by remember { mutableStateOf("EXPOSE AIR") }
+    var callRingtone by remember { mutableStateOf("EXPOSE AIR") }
+    var profileLoaded by remember { mutableStateOf(false) }
+    var savingProfile by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun load(before: () -> Unit = {}) = scope.launch {
@@ -85,6 +90,12 @@ fun Home(api: Api, logout: () -> Unit) {
         try {
             people = withContext(Dispatchers.IO) { before(); api.profiles() }
             name = people.firstOrNull { it.first == api.myId }?.second ?: ""
+            val profile = withContext(Dispatchers.IO) { api.myProfile() }
+            name = profile.optString("display_name", name)
+            about = profile.optString("about", "")
+            notificationTone = profile.optString("notification_tone", "EXPOSE AIR")
+            callRingtone = profile.optString("call_ringtone", "EXPOSE AIR")
+            profileLoaded = true
             msg = ""
         } catch (e: Exception) { msg = e.message ?: "Failed" }
     }
@@ -111,8 +122,28 @@ fun Home(api: Api, logout: () -> Unit) {
                     }
                 }
                 3 -> {
-                    OutlinedTextField(name, { name = it }, label = { Text("Your name") })
-                    Button({ load { api.rename(name.trim()) } }) { Text("Save name") }
+                    Text("PROFILE", color = Blue, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(12.dp))
+                    Box(Modifier.size(76.dp).background(Blue, CircleShape), Alignment.Center) {
+                        Text(name.firstOrNull()?.uppercase() ?: "👤", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                    }
+                    Text("Profile photo upload আসছে পরের আপডেটে", color = Color.Gray)
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Your name") }, singleLine = true)
+                    OutlinedTextField(about, { about = it }, Modifier.fillMaxWidth(), label = { Text("About / Bio") }, minLines = 2)
+                    OutlinedTextField(notificationTone, { notificationTone = it }, Modifier.fillMaxWidth(), label = { Text("Notification tone name") })
+                    OutlinedTextField(callRingtone, { callRingtone = it }, Modifier.fillMaxWidth(), label = { Text("Call ringtone name") })
+                    Button(onClick = {
+                        scope.launch {
+                            savingProfile = true
+                            msg = "Saving..."
+                            try {
+                                withContext(Dispatchers.IO) { api.saveProfile(name.trim(), about.trim(), notificationTone.trim(), callRingtone.trim()) }
+                                msg = "Profile saved successfully"
+                            } catch (e: Exception) { msg = e.message ?: "Save failed" }
+                            savingProfile = false
+                        }
+                    }, enabled = !savingProfile && profileLoaded) { Text(if (savingProfile) "Saving..." else "Save Profile") }
                     TextButton(logout) { Text("Log out") }
                 }
                 else -> Text("${tabs[tab].first} পরের ধাপে আসবে")
