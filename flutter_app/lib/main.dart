@@ -62,10 +62,23 @@ class MainShell extends StatefulWidget {
   const MainShell({super.key});
   @override State<MainShell> createState() => _MainShellState();
 }
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int tab = 0;
   String search = '';
-  @override void initState() { super.initState(); _ensureProfile(); }
+  @override void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); _ensureProfile(); }
+  @override void dispose() { WidgetsBinding.instance.removeObserver(this); _setPresence(false); super.dispose(); }
+  @override void didChangeAppLifecycleState(AppLifecycleState state) { _setPresence(state == AppLifecycleState.resumed); }
+  Future<void> _setPresence(bool active) async {
+    final u = FirebaseAuth.instance.currentUser;
+    if (u == null) return;
+    try {
+      final ref = FirebaseFirestore.instance.collection('users').doc(u.uid);
+      final snap = await ref.get();
+      final settings = Map<String, dynamic>.from(snap.data()?['settings'] ?? {});
+      await ref.set({'isOnline': active && (settings['showOnline'] as bool? ?? true),
+        'lastSeenAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+    } catch (_) {}
+  }
   Future<void> _ensureProfile() async {
     final u = FirebaseAuth.instance.currentUser;
     if (u == null) return;
@@ -74,6 +87,7 @@ class _MainShellState extends State<MainShell> {
       'updatedAt': FieldValue.serverTimestamp(),
       'createdAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+    await _setPresence(true);
   }
   @override Widget build(BuildContext context) {
     final pages = [
@@ -382,7 +396,7 @@ class _ContactsPageState extends State<ContactsPage> {
       if (users.isEmpty) return const _EmptyState(icon: Icons.person_search, title: 'No contacts found', sub: 'Try another name or email.');
       return ListView.builder(itemCount: users.length, itemBuilder: (context, i) {
         final d = users[i]; final name = (d.data()['name'] ?? 'EXPOSE AIR user').toString();
-        return ListTile(leading: UserAvatar(name: name), title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
+        return ListTile(leading: UserAvatar(name: name, online: d.data()['isOnline'] == true), title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text((d.data()['email'] ?? '').toString()), trailing: const Icon(Icons.chat_bubble_outline, color: blue),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatRoomPage(peerId: d.id, peerName: name))));
       });
@@ -427,6 +441,14 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
   bool sending = false, recording = false;
   String get uid => FirebaseAuth.instance.currentUser!.uid;
   String get cid => widget.chatId ?? chatId(uid, widget.peerId);
+  @override void initState() { super.initState(); _markRead(); }
+  Future<void> _markRead() async {
+    try {
+      final ref = FirebaseFirestore.instance.collection('chats').doc(cid);
+      final snap = await ref.get();
+      if (snap.exists) await ref.update({'unreadCount_$uid': 0});
+    } catch (_) {}
+  }
   @override void dispose() { input.dispose(); recorder.dispose(); super.dispose(); }
 
   Future<void> _sendPayload(Map<String, dynamic> payload, String preview) async {
@@ -437,10 +459,14 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
     final names = Map<String, dynamic>.from(existing.data()?['memberNames'] ?? {});
     names[uid] = displayName(FirebaseAuth.instance.currentUser);
     if (widget.chatId == null) names[widget.peerId] = widget.peerName;
-    await chat.set({
+    final update = <String, dynamic>{
       'members': members, 'memberNames': names,
       'lastMessage': preview, 'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    };
+    for (final member in members) {
+      if (member != uid) update['unreadCount_$member'] = FieldValue.increment(1);
+    }
+    await chat.set(update, SetOptions(merge: true));
     await chat.collection('messages').add({
       'senderId': uid, 'createdAt': FieldValue.serverTimestamp(), ...payload,
     });
