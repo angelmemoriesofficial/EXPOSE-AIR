@@ -391,6 +391,7 @@ private fun FeatureTile(title: String, icon: androidx.compose.ui.graphics.vector
 @Composable
 private fun PhoneOtpLoginPanel(auth: FirebaseAuth) {
     val context = LocalContext.current
+    val directory = remember { FirebaseFirestore.getInstance() }
     var phone by remember { mutableStateOf("+880") }
     var otp by remember { mutableStateOf("") }
     var verificationId by remember { mutableStateOf<String?>(null) }
@@ -402,8 +403,10 @@ private fun PhoneOtpLoginPanel(auth: FirebaseAuth) {
             override fun onVerificationCompleted(credential: PhoneAuthCredential) {
                 auth.signInWithCredential(credential).addOnCompleteListener { task ->
                     busy = false
-                    message = if (task.isSuccessful) "Phone number verified. Signed in successfully."
-                    else task.exception?.localizedMessage ?: "Phone sign-in failed."
+                    message = if (task.isSuccessful) {
+                        auth.currentUser?.let { user -> directory.collection("users").document(user.uid).set(mapOf("uid" to user.uid, "phoneNumber" to (user.phoneNumber ?: phone), "displayName" to (user.displayName ?: "EXPOSE AIR User"))) }
+                        "Phone number verified. Signed in successfully."
+                    } else task.exception?.localizedMessage ?: "Phone sign-in failed."
                 }
             }
             override fun onVerificationFailed(e: com.google.firebase.FirebaseException) {
@@ -462,8 +465,10 @@ private fun PhoneOtpLoginPanel(auth: FirebaseAuth) {
                             val credential = PhoneAuthProvider.getCredential(id, otp)
                             auth.signInWithCredential(credential).addOnCompleteListener { task ->
                                 busy = false
-                                message = if (task.isSuccessful) "Phone verified. Signed in successfully."
-                                else task.exception?.localizedMessage ?: "OTP verification failed."
+                                message = if (task.isSuccessful) {
+                                    auth.currentUser?.let { user -> directory.collection("users").document(user.uid).set(mapOf("uid" to user.uid, "phoneNumber" to (user.phoneNumber ?: phone), "displayName" to (user.displayName ?: "EXPOSE AIR User"))) }
+                                    "Phone verified. Signed in successfully."
+                                } else task.exception?.localizedMessage ?: "OTP verification failed."
                             }
                         } else message = "Enter the 6-digit OTP."
                     },
