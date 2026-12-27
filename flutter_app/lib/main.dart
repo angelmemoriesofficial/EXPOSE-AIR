@@ -12,6 +12,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'auth_screen.dart';
+import 'account_media_page.dart';
 
 const blue = Color(0xFF0A66FF);
 const ink = Color(0xFF172033);
@@ -757,7 +758,7 @@ class _MePageState extends State<MePage> {
     return Scaffold(appBar: AppBar(title: const Text('Me', style: TextStyle(fontWeight: FontWeight.w800))),
       body: ListView(padding: const EdgeInsets.all(18), children: [
         Card(color: Colors.white, elevation: 0, child: Padding(padding: const EdgeInsets.all(24), child: Column(children: [
-          UserAvatar(name: displayName(u), size: 86), const SizedBox(height: 12),
+          PrivateProfileAvatar(name: displayName(u), size: 86), const SizedBox(height: 12),
           Text(displayName(u), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20, color: ink)),
           Text(u.email ?? '', style: const TextStyle(color: muted)),
           const SizedBox(height: 12),
@@ -765,6 +766,10 @@ class _MePageState extends State<MePage> {
             icon: const Icon(Icons.edit_outlined), label: const Text('Edit profile')),
         ]))),
         const SizedBox(height: 12),
+        ListTile(leading: const Icon(Icons.photo_camera_outlined, color: blue), title: const Text('Profile photo & tones'),
+          subtitle: const Text('আপনার ছবি, notification tone ও call ringtone'),
+          trailing: const Icon(Icons.chevron_right, color: muted),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountMediaPage()))),
         ListTile(leading: const Icon(Icons.shield_outlined, color: blue), title: const Text('Privacy & Security'),
           trailing: const Icon(Icons.chevron_right, color: muted),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppSettingsPage(initialTab: 1)))),
