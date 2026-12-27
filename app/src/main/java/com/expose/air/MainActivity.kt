@@ -90,6 +90,11 @@ fun ExposeAirApp() {
     var chatDraft by remember { mutableStateOf("") }
     var chatMessages by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     var recentChats by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
+    var momentPosts by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
+    var momentCaption by remember { mutableStateOf("") }
+    var selectedMoment by remember { mutableStateOf<Uri?>(null) }
+    var selectedMomentName by remember { mutableStateOf("") }
+    var momentStatus by remember { mutableStateOf("") }
     var chatError by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -203,6 +208,16 @@ fun ExposeAirApp() {
             recentChats = emptyList()
         }
     }
+    val momentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedMoment = uri
+            selectedMomentName = context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else null
+            } ?: "Selected moment"
+            momentStatus = "Ready to share privately."
+        }
+    }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedFile = uri
@@ -210,6 +225,35 @@ fun ExposeAirApp() {
                 val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (cursor.moveToFirst() && nameIndex >= 0) cursor.getString(nameIndex) else null
             } ?: "Selected file"
+        }
+    }
+    DisposableEffect(signedIn) {
+        val uid = firebaseAuth.currentUser?.uid
+        val registration = if (signedIn && uid != null) {
+            firestore.collection("moments").orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        momentStatus = error.localizedMessage ?: "Moments could not be synced."
+                    } else {
+                        val now = System.currentTimeMillis()
+                        momentPosts = snapshot?.documents.orEmpty().filter { (it.getLong("expiresAt") ?: 0L) > now }
+                            .map { doc ->
+                                mapOf(
+                                    "id" to doc.id,
+                                    "ownerId" to (doc.getString("ownerId") ?: ""),
+                                    "ownerName" to (doc.getString("ownerName") ?: "EXPOSE AIR User"),
+                                    "caption" to (doc.getString("caption") ?: ""),
+                                    "fileName" to (doc.getString("fileName") ?: "Media"),
+                                    "mediaType" to (doc.getString("mediaType") ?: "file"),
+                                    "createdAt" to (doc.getLong("createdAt") ?: 0L).toString()
+                                )
+                            }
+                    }
+                }
+        } else null
+        onDispose {
+            registration?.remove()
+            momentPosts = emptyList()
         }
     }
     val preferences = remember { context.getSharedPreferences("expose_air_local", android.content.Context.MODE_PRIVATE) }
@@ -225,10 +269,11 @@ fun ExposeAirApp() {
             containerColor = Navy,
             bottomBar = {
                 if (signedIn) NavigationBar(containerColor = Panel, contentColor = Gold) {
-                    listOf("Chats", "Contacts", "Calls", "Me").forEach { item ->
+                    listOf("Chats", "Moments", "Contacts", "Calls", "Me").forEach { item ->
                         val icon = when (item) {
                             "Home" -> Icons.Default.Home
                             "Chats" -> Icons.Default.Chat
+                            "Moments" -> Icons.Default.Collections
                             "Contacts" -> Icons.Default.Contacts
                             "Calls" -> Icons.Default.Call
                             "Files" -> Icons.Default.Folder
@@ -464,6 +509,116 @@ fun ExposeAirApp() {
                                     ) { Icon(Icons.Default.Send, contentDescription = "Send message", tint = Gold) }
                                 }
                                 Text("Messages sync live between signed-in members.", color = Muted, fontSize = 11.sp)
+                            }
+                        }
+                        "Moments" -> {
+                            Text("MOMENTS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("Share a photo or video with EXPOSE AIR members. Moments expire after 24 hours.", color = Muted, fontSize = 12.sp)
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    OutlinedTextField(
+                                        value = momentCaption,
+                                        onValueChange = { momentCaption = it.take(180) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("Add a caption (optional)") },
+                                        maxLines = 3
+                                    )
+                                    OutlinedButton(
+                                        onClick = { momentPicker.launch(arrayOf("image/*", "video/*")) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(if (selectedMoment == null) "Choose photo or video" else selectedMomentName)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            val uid = firebaseAuth.currentUser?.uid
+                                            val uri = selectedMoment
+                                            if (uid == null || uri == null) {
+                                                momentStatus = "Login করুন এবং একটি ছবি বা ভিডিও বেছে নিন।"
+                                            } else {
+                                                scope.launch {
+                                                    try {
+                                                        momentStatus = "Uploading your moment…"
+                                                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                                            ?: throw IllegalStateException("ফাইল পড়া যায়নি।")
+                                                        require(bytes.size <= 50 * 1024 * 1024) { "ফাইল 50 MB-এর মধ্যে হতে হবে।" }
+                                                        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                                                        require(mime.startsWith("image/") || mime.startsWith("video/")) { "শুধু ছবি বা ভিডিও দেওয়া যাবে।" }
+                                                        val id = java.util.UUID.randomUUID().toString()
+                                                        val ext = when {
+                                                            mime == "image/jpeg" -> "jpg"
+                                                            mime == "image/png" -> "png"
+                                                            mime == "image/webp" -> "webp"
+                                                            mime == "video/mp4" -> "mp4"
+                                                            mime == "video/3gpp" -> "3gp"
+                                                            else -> if (mime.startsWith("video/")) "mp4" else "img"
+                                                        }
+                                                        val remotePath = "moments/$uid/$id.$ext"
+                                                        ExposeSupabase.client.storage.from("air-files").upload(remotePath, bytes)
+                                                        val user = firebaseAuth.currentUser
+                                                        firestore.collection("moments").document(id).set(
+                                                            mapOf(
+                                                                "ownerId" to uid,
+                                                                "ownerName" to (user?.displayName ?: user?.email?.substringBefore("@") ?: "EXPOSE AIR User"),
+                                                                "caption" to momentCaption.trim(),
+                                                                "fileName" to selectedMomentName,
+                                                                "mediaType" to if (mime.startsWith("video/")) "video" else "photo",
+                                                                "mimeType" to mime,
+                                                                "storagePath" to remotePath,
+                                                                "createdAt" to System.currentTimeMillis(),
+                                                                "expiresAt" to System.currentTimeMillis() + 24L * 60L * 60L * 1000L
+                                                            )
+                                                        ).await()
+                                                        selectedMoment = null
+                                                        selectedMomentName = ""
+                                                        momentCaption = ""
+                                                        momentStatus = "আপনার Moment 24 ঘণ্টার জন্য শেয়ার হয়েছে।"
+                                                    } catch (e: Exception) {
+                                                        momentStatus = "Upload failed: ${e.localizedMessage ?: "আবার চেষ্টা করুন।"}"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        enabled = selectedMoment != null,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                                    ) { Text("Share Moment") }
+                                    if (momentStatus.isNotBlank()) Text(momentStatus, color = Muted, fontSize = 12.sp)
+                                }
+                            }
+                            Text("RECENT MOMENTS", color = Gold, fontWeight = FontWeight.Bold)
+                            if (momentPosts.isEmpty()) {
+                                FeatureCard("No moments yet", "Be the first to share a photo or video.", Icons.Default.AutoAwesome)
+                            } else {
+                                momentPosts.forEach { post ->
+                                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(if (post["mediaType"] == "video") Icons.Default.PlayCircle else Icons.Default.Photo, null, tint = Gold)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(post["ownerName"] ?: "EXPOSE AIR User", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
+                                                Spacer(Modifier.weight(1f))
+                                                Text(if (post["ownerId"] == firebaseAuth.currentUser?.uid) "You" else "Member", color = Muted, fontSize = 10.sp)
+                                            }
+                                            Text(post["caption"]?.takeIf { it.isNotBlank() } ?: (post["fileName"] ?: "Shared media"), color = Color(0xFF172B4D))
+                                            Text((post["mediaType"] ?: "media").uppercase() + " • Expires in 24 hours", color = Muted, fontSize = 11.sp)
+                                            if (post["ownerId"] == firebaseAuth.currentUser?.uid) {
+                                                TextButton(onClick = {
+                                                    scope.launch {
+                                                        try {
+                                                            firestore.collection("moments").document(post["id"]!!).delete().await()
+                                                            momentStatus = "Moment removed."
+                                                        } catch (e: Exception) {
+                                                            momentStatus = e.localizedMessage ?: "Could not remove moment."
+                                                        }
+                                                    }
+                                                }) { Text("Delete my moment", color = ExposeRed) }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         "Contacts" -> {
