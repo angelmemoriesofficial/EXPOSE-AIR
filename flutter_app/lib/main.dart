@@ -361,7 +361,7 @@ class _ContactsPageState extends State<ContactsPage> {
         final members = List<String>.from(data['members'] ?? []);
         return ListTile(leading: const CircleAvatar(backgroundColor: Color(0xFFE5EEFF), child: Icon(Icons.groups, color: blue)),
           title: Text(groupName, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text('\${members.length} members • \${data['lastMessage'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text('${members.length} members • ${data['lastMessage'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
             ChatRoomPage(peerId: members.firstWhere((x) => x != uid), peerName: groupName, chatId: d.id)));
       }).toList());
