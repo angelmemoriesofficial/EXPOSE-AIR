@@ -37,6 +37,9 @@ jobs:
           keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
           echo "Keystore and alias verified."
 
+      - name: Generate EXPOSE AIR notification sound
+        run: python3 .github/scripts/generate_expose_tone.py
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
