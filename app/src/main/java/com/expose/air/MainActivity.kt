@@ -343,7 +343,6 @@ fun ExposeAirApp() {
                                             }
                                         }
                                         // Open a private, two-member Firestore conversation.
-                                        androidx.compose.foundation.clickable
                                         Card(
                                             modifier = Modifier.fillMaxWidth(),
                                             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
