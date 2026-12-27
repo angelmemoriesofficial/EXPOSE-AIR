@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:record/record.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -207,7 +208,7 @@ class _StoriesStripState extends State<_StoriesStrip> {
       if (file == null) return;
       final user = FirebaseAuth.instance.currentUser!;
       final id = DateTime.now().millisecondsSinceEpoch.toString();
-      final ref = FirebaseStorage.instance.ref('stories/${user.uid}/$id_${file.name}');
+      final ref = FirebaseStorage.instance.ref('stories/${user.uid}/${id}_${file.name}');
       final task = await ref.putFile(File(file.path));
       final url = await task.ref.getDownloadURL();
       await FirebaseFirestore.instance.collection('stories').add({
@@ -389,6 +390,31 @@ class _ContactsPageState extends State<ContactsPage> {
   );
 }
 
+class AudioMessagePlayer extends StatefulWidget {
+  final String url;
+  final bool mine;
+  const AudioMessagePlayer({super.key, required this.url, required this.mine});
+  @override State<AudioMessagePlayer> createState() => _AudioMessagePlayerState();
+}
+class _AudioMessagePlayerState extends State<AudioMessagePlayer> {
+  final player = AudioPlayer();
+  bool playing = false;
+  @override void dispose() { player.dispose(); super.dispose(); }
+  Future<void> toggle() async {
+    if (playing) { await player.pause(); setState(() => playing = false); }
+    else {
+      await player.play(UrlSource(widget.url));
+      setState(() => playing = true);
+      player.onPlayerComplete.first.then((_) { if (mounted) setState(() => playing = false); });
+    }
+  }
+  @override Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+    IconButton(onPressed: toggle, icon: Icon(playing ? Icons.pause_circle : Icons.play_circle,
+      color: widget.mine ? Colors.white : blue, size: 30)),
+    Text('Voice message', style: TextStyle(color: widget.mine ? Colors.white : ink, fontWeight: FontWeight.w600)),
+  ]);
+}
+
 class ChatRoomPage extends StatefulWidget {
   final String peerId, peerName;
   final String? chatId;
@@ -487,17 +513,17 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
         if ((m['text'] ?? '').toString().isNotEmpty) Text(m['text'], style: TextStyle(color: mine ? Colors.white : ink)),
       ]);
     }
-    if ((type == 'audio' || type == 'file') && m['mediaUrl'] != null) {
+    if (type == 'audio' && m['mediaUrl'] != null) {
+      return AudioMessagePlayer(url: m['mediaUrl'].toString(), mine: mine);
+    }
+    if (type == 'file' && m['mediaUrl'] != null) {
       return Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(type == 'audio' ? Icons.play_circle_fill : Icons.insert_drive_file,
-          color: mine ? Colors.white : blue, size: 28),
+        Icon(Icons.insert_drive_file, color: mine ? Colors.white : blue, size: 28),
         const SizedBox(width: 8),
         Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(type == 'audio' ? 'Voice message' : (m['fileName'] ?? 'File').toString(),
-            style: TextStyle(color: mine ? Colors.white : ink, fontWeight: FontWeight.w600)),
-          TextButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('ফাইল লিংক: ${m['mediaUrl']}'))),
-            child: Text(type == 'audio' ? 'Play link' : 'Open file', style: TextStyle(color: mine ? Colors.white70 : blue))),
+          Text((m['fileName'] ?? 'File').toString(), style: TextStyle(color: mine ? Colors.white : ink, fontWeight: FontWeight.w600)),
+          TextButton(onPressed: () => launchUrl(Uri.parse(m['mediaUrl'].toString()), mode: LaunchMode.externalApplication),
+            child: Text('Open file', style: TextStyle(color: mine ? Colors.white70 : blue))),
         ])),
       ]);
     }
