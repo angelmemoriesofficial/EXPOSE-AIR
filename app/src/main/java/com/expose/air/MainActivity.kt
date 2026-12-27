@@ -745,7 +745,7 @@ private fun LoginFirstScreen(
                                 }
                             } else {
                                 auth.createUserWithEmailAndPassword(cleanEmail, password).addOnCompleteListener { result ->
-                                    val user = result.result?.user
+                                    val user = if (result.isSuccessful) result.result?.user else null
                                     if (!result.isSuccessful || user == null) {
                                         onBusyChange(false)
                                         onStatusChange(friendlyAuthError(result.exception))
