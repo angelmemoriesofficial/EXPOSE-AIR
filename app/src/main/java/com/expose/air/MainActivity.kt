@@ -95,10 +95,70 @@ fun ExposeAirApp() {
     var selectedMoment by remember { mutableStateOf<Uri?>(null) }
     var selectedMomentName by remember { mutableStateOf("") }
     var momentStatus by remember { mutableStateOf("") }
+    var incomingCallId by remember { mutableStateOf<String?>(null) }
+    var incomingCallerName by remember { mutableStateOf("") }
+    var activeCallId by remember { mutableStateOf<String?>(null) }
+    var activeCallName by remember { mutableStateOf("") }
+    var callStatus by remember { mutableStateOf("") }
+    var activeVoiceCall by remember { mutableStateOf<AirVoiceCall?>(null) }
+    var pendingCallAction by remember { mutableStateOf("") }
+    var pendingCallId by remember { mutableStateOf<String?>(null) }
+    var pendingCallName by remember { mutableStateOf("") }
     var chatError by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val firestore = remember { FirebaseFirestore.getInstance() }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val action = pendingCallAction
+        val callId = pendingCallId
+        val callName = pendingCallName
+        pendingCallAction = ""
+        if (!granted) {
+            callStatus = "মাইক্রোফোন permission ছাড়া কল করা যাবে না।"
+        } else if (action == "outgoing" && callId != null) {
+            scope.launch {
+                try {
+                    val id = java.util.UUID.randomUUID().toString()
+                    val engine = AirVoiceCall(context.applicationContext, firestore, firebaseAuth.currentUser?.uid ?: error("Login required"), id) { callStatus = it }
+                    activeVoiceCall = engine
+                    activeCallId = id
+                    activeCallName = callName
+                    engine.startOutgoing(callId, firebaseAuth.currentUser?.displayName ?: "EXPOSE AIR User")
+                } catch (e: Exception) {
+                    callStatus = "কল শুরু হয়নি: ${e.localizedMessage ?: "আবার চেষ্টা করুন"}"
+                    activeVoiceCall?.closePeer()
+                    activeVoiceCall = null
+                }
+            }
+        } else if (action == "accept" && callId != null) {
+            scope.launch {
+                try {
+                    val engine = AirVoiceCall(context.applicationContext, firestore, firebaseAuth.currentUser?.uid ?: error("Login required"), callId) { callStatus = it }
+                    activeVoiceCall = engine
+                    activeCallId = callId
+                    activeCallName = callName
+                    incomingCallId = null
+                    engine.acceptIncoming()
+                } catch (e: Exception) {
+                    callStatus = "কল গ্রহণ করা যায়নি: ${e.localizedMessage ?: "আবার চেষ্টা করুন"}"
+                    activeVoiceCall?.closePeer()
+                    activeVoiceCall = null
+                }
+            }
+        }
+    }
+    fun requestVoiceCall(targetUid: String, targetName: String) {
+        pendingCallAction = "outgoing"
+        pendingCallId = targetUid
+        pendingCallName = targetName
+        micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+    }
+    fun acceptVoiceCall(callId: String, callerName: String) {
+        pendingCallAction = "accept"
+        pendingCallId = callId
+        pendingCallName = callerName
+        micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+    }
     val profilePrefs = remember { context.getSharedPreferences("expose_air_profile", android.content.Context.MODE_PRIVATE) }
     if (profilePhotoUri == null) profilePhotoUri = profilePrefs.getString("photo_uri", null)
     val firebaseAuth = remember { FirebaseAuth.getInstance() }
@@ -206,6 +266,27 @@ fun ExposeAirApp() {
         onDispose {
             registration?.remove()
             recentChats = emptyList()
+        }
+    }
+    DisposableEffect(signedIn) {
+        val uid = firebaseAuth.currentUser?.uid
+        val registration = if (signedIn && uid != null) {
+            firestore.collection("calls")
+                .whereEqualTo("calleeId", uid)
+                .whereEqualTo("status", "ringing")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        callStatus = error.localizedMessage ?: "Incoming call sync failed."
+                    } else {
+                        val call = snapshot?.documents?.firstOrNull()
+                        incomingCallId = call?.id
+                        incomingCallerName = call?.getString("callerName") ?: "EXPOSE AIR User"
+                    }
+                }
+        } else null
+        onDispose {
+            registration?.remove()
+            incomingCallId = null
         }
     }
     val momentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -675,19 +756,60 @@ fun ExposeAirApp() {
                             Text("নোট: Search-এর জন্য user-কে অন্তত একবার sign in করে profile directory-তে যুক্ত হতে হবে। Contacts Firebase-এ সেভ হয়।", color = Muted, fontSize = 11.sp)
                         }
                         "Calls" -> {
-                            FeatureCard("Make a phone call", "Open your phone dialer. In-app voice/video calling needs a secure calling server.", Icons.Default.Call)
-                            OutlinedTextField(
-                                value = phoneNumber, onValueChange = { phoneNumber = it },
-                                modifier = Modifier.fillMaxWidth(), label = { Text("Phone number") },
-                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = Muted, focusedLabelColor = Gold, cursorColor = Gold)
-                            )
-                            Button(onClick = {
-                                if (phoneNumber.isNotBlank()) {
-                                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(phoneNumber)}")))
+                            FeatureCard("EXPOSE AIR Voice Call", "Internet voice call • WebRTC audio • Firebase live signaling", Icons.Default.Call)
+                            if (incomingCallId != null) {
+                                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2FF)), shape = RoundedCornerShape(18.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("INCOMING VOICE CALL", color = Gold, fontWeight = FontWeight.Bold)
+                                        Text(incomingCallerName, color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Button(onClick = { acceptVoiceCall(incomingCallId!!, incomingCallerName) }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168A50))) { Icon(Icons.Default.Call, null); Text("Answer") }
+                                            OutlinedButton(onClick = {
+                                                val id = incomingCallId!!
+                                                scope.launch {
+                                                    try { firestore.collection("calls").document(id).update("status", "rejected").await(); incomingCallId = null }
+                                                    catch (e: Exception) { callStatus = e.localizedMessage ?: "Reject failed" }
+                                                }
+                                            }) { Icon(Icons.Default.CallEnd, null); Text("Reject") }
+                                        }
+                                    }
                                 }
-                            }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
-                                Icon(Icons.Default.Call, null); Spacer(Modifier.width(8.dp)); Text("Open dialer")
                             }
+                            if (activeCallId != null) {
+                                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("VOICE CALL", color = Gold, fontWeight = FontWeight.Bold)
+                                        Text(activeCallName, color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold)
+                                        Text(callStatus, color = Muted)
+                                        Button(onClick = {
+                                            scope.launch {
+                                                try { activeVoiceCall?.hangup() }
+                                                catch (e: Exception) { callStatus = e.localizedMessage ?: "Call end failed" }
+                                                activeVoiceCall = null
+                                                activeCallId = null
+                                            }
+                                        }, colors = ButtonDefaults.buttonColors(containerColor = ExposeRed), modifier = Modifier.fillMaxWidth()) {
+                                            Icon(Icons.Default.CallEnd, null); Spacer(Modifier.width(8.dp)); Text("End call")
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text("আপনার সেভ করা Contacts-এ Voice Call করুন:", color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold)
+                                if (savedContacts.isEmpty()) Text("প্রথমে Contacts থেকে EXPOSE AIR ব্যবহারকারী Add করুন।", color = Muted, fontSize = 12.sp)
+                                savedContacts.forEach { contact ->
+                                    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(contact["name"] ?: "EXPOSE AIR User", color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold)
+                                            Text(contact["phone"] ?: "", color = Muted, fontSize = 11.sp)
+                                        }
+                                        IconButton(onClick = { requestVoiceCall(contact["uid"] ?: "", contact["name"] ?: "EXPOSE AIR User") }) {
+                                            Icon(Icons.Default.Call, contentDescription = "Voice call", tint = Gold)
+                                        }
+                                    }
+                                }
+                            }
+                            if (callStatus.isNotBlank()) Text(callStatus, color = Muted, fontSize = 12.sp)
+                            Text("এটি প্রথম Voice Call ধাপ। ভিডিও, ব্যাকগ্রাউন্ড incoming-call notification এবং TURN relay এখনো যুক্ত হয়নি।", color = Muted, fontSize = 11.sp)
                         }
                         "Files" -> {
                             FeatureCard("Choose and share files", "Select a photo, video or document, then share it using Android's share sheet.", Icons.Default.AttachFile)
