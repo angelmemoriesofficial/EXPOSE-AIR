@@ -360,8 +360,11 @@ class _CallsPageState extends State<CallsPage> {
   );
 }
 
-class MePage extends StatelessWidget {
+class MePage extends StatefulWidget {
   const MePage({super.key});
+  @override State<MePage> createState() => _MePageState();
+}
+class _MePageState extends State<MePage> {
   Future<void> _editProfile(BuildContext context, User user) async {
     final controller = TextEditingController(text: displayName(user));
     final name = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
@@ -382,6 +385,7 @@ class MePage extends StatelessWidget {
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
       await user.reload();
+      if (mounted) setState(() {});
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated successfully.')));
     } catch (e) {
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Profile update failed: $e')));
