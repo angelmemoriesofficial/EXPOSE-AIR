@@ -196,29 +196,82 @@ class _ChatsPageState extends State<ChatsPage> {
   }
 }
 
-class _StoriesStrip extends StatelessWidget {
-  final List<String> names = const ['Your story', 'Nadia', 'Rafi', 'Mitu', 'Sami'];
-  @override Widget build(BuildContext context) => Container(
-    color: Colors.white, padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-    child: SizedBox(height: 86, child: ListView.separated(
-      scrollDirection: Axis.horizontal, itemCount: names.length,
-      separatorBuilder: (_, __) => const SizedBox(width: 16),
-      itemBuilder: (context, i) => GestureDetector(
-        onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Stories feature will be connected in a later stage.'))),
-        child: SizedBox(width: 58, child: Column(children: [
-          Stack(children: [
-            Container(padding: const EdgeInsets.all(3), decoration: BoxDecoration(
-              shape: BoxShape.circle, border: Border.all(color: i == 0 ? const Color(0xFFD5DCE8) : blue, width: 2))),
-            Padding(padding: const EdgeInsets.all(4), child: UserAvatar(name: names[i], size: 46)),
-            if (i == 0) const Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 9, backgroundColor: blue,
-              child: Icon(Icons.add, size: 13, color: Colors.white))),
-          ]),
-          const SizedBox(height: 5),
-          Text(names[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: ink)),
-        ])),
-      ),
-    )),
-  );
+class _StoriesStrip extends StatefulWidget {
+  @override State<_StoriesStrip> createState() => _StoriesStripState();
+}
+class _StoriesStripState extends State<_StoriesStrip> {
+  final picker = ImagePicker();
+  Future<void> _addStory() async {
+    try {
+      final file = await picker.pickImage(source: ImageSource.gallery, imageQuality: 82);
+      if (file == null) return;
+      final user = FirebaseAuth.instance.currentUser!;
+      final id = DateTime.now().millisecondsSinceEpoch.toString();
+      final ref = FirebaseStorage.instance.ref('stories/${user.uid}/$id_${file.name}');
+      final task = await ref.putFile(File(file.path));
+      final url = await task.ref.getDownloadURL();
+      await FirebaseFirestore.instance.collection('stories').add({
+        'userId': user.uid, 'userName': displayName(user), 'mediaUrl': url,
+        'type': 'image', 'createdAt': FieldValue.serverTimestamp(),
+        'expiresAt': Timestamp.fromDate(DateTime.now().add(const Duration(hours: 24))),
+      });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Story আপলোড হয়নি। Storage চালু আছে কি না দেখুন। $e')));
+    }
+  }
+  void _viewStory(Map<String, dynamic> data) {
+    showDialog(context: context, builder: (_) => Dialog(
+      backgroundColor: Colors.black, insetPadding: const EdgeInsets.all(12),
+      child: Stack(children: [
+        InteractiveViewer(child: Image.network(data['mediaUrl'], fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => const Center(child: Text('Story লোড হয়নি', style: TextStyle(color: Colors.white))))),
+        Positioned(top: 8, left: 8, child: Text((data['userName'] ?? 'EXPOSE AIR user').toString(),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
+        Positioned(top: 0, right: 0, child: IconButton(onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.close, color: Colors.white))),
+      ]),
+    ));
+  }
+  @override Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    return Container(color: Colors.white, padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+      child: SizedBox(height: 86, child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('stories').where('expiresAt', isGreaterThan: Timestamp.now())
+          .orderBy('expiresAt').limit(30).snapshots(),
+        builder: (context, s) {
+          final docs = s.data?.docs ?? [];
+          final storiesByUser = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+          for (final d in docs) {
+            final id = (d.data()['userId'] ?? '').toString();
+            if (id.isNotEmpty) storiesByUser[id] = d;
+          }
+          final others = storiesByUser.entries.where((e) => e.key != uid).toList();
+          return ListView(scrollDirection: Axis.horizontal, children: [
+            GestureDetector(onTap: _addStory, child: SizedBox(width: 62, child: Column(children: [
+              Stack(children: [
+                Container(padding: const EdgeInsets.all(3), decoration: BoxDecoration(shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFFD5DCE8), width: 2))),
+                const Padding(padding: EdgeInsets.all(4), child: CircleAvatar(radius: 23, backgroundColor: Color(0xFFE5EEFF),
+                  child: Icon(Icons.add, color: blue, size: 26))),
+              ]),
+              const SizedBox(height: 5), const Text('Your story', maxLines: 1, style: TextStyle(fontSize: 11, color: ink)),
+            ]))),
+            ...others.map((entry) {
+              final data = entry.value.data();
+              final name = (data['userName'] ?? 'User').toString();
+              return GestureDetector(onTap: () => _viewStory(data), child: Container(width: 62, margin: const EdgeInsets.only(left: 13),
+                child: Column(children: [
+                  Container(padding: const EdgeInsets.all(3), decoration: BoxDecoration(shape: BoxShape.circle,
+                    border: Border.all(color: blue, width: 2)), child: UserAvatar(name: name, size: 46)),
+                  const SizedBox(height: 5), Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: ink)),
+                ])));
+            }),
+          ]);
+        },
+      )),
+    );
+  }
 }
 
 class ContactsPage extends StatefulWidget {
