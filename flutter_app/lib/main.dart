@@ -285,7 +285,7 @@ class _ContactsPageState extends State<ContactsPage> {
     final uid = FirebaseAuth.instance.currentUser!.uid;
     return Scaffold(
       appBar: AppBar(title: const Text('Contacts', style: TextStyle(fontWeight: FontWeight.w800)),
-        actions: [IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invite link will be added in a later stage.'))), icon: const Icon(Icons.person_add_alt_1))]),
+        actions: [if (section == 1) IconButton(onPressed: () => _createGroup(uid), icon: const Icon(Icons.group_add)) else IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invite link will be added later.'))), icon: const Icon(Icons.person_add_alt_1))]),
       body: Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 8), child: TextField(
           onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
@@ -296,14 +296,78 @@ class _ContactsPageState extends State<ContactsPage> {
             margin: const EdgeInsets.only(right: 6), padding: const EdgeInsets.symmetric(vertical: 11),
             decoration: BoxDecoration(color: section == i ? blue : Colors.white, borderRadius: BorderRadius.circular(12)),
             child: Text(sections[i], textAlign: TextAlign.center, style: TextStyle(color: section == i ? Colors.white : ink, fontWeight: FontWeight.w700)))))))),
-        Expanded(child: section == 0 ? _contacts(uid) : _EmptyState(
-          icon: section == 1 ? Icons.groups_outlined : Icons.explore_outlined,
-          title: section == 1 ? 'Your groups' : 'Discover people',
-          sub: section == 1 ? 'Group creation will be connected in a later stage.' : 'People suggestions will appear here.',
-        )),
+        Expanded(child: section == 0 ? _contacts(uid) : section == 1 ? _groups(uid) : const _EmptyState(icon: Icons.explore_outlined, title: 'Discover people', sub: 'People suggestions will appear here.')),
       ]),
     );
   }
+  Future<void> _createGroup(String uid) async {
+    final users = await FirebaseFirestore.instance.collection('users').limit(150).get();
+    if (!mounted) return;
+    final nameController = TextEditingController();
+    final selected = <String>{};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('Create group'),
+          content: SizedBox(width: double.maxFinite, height: 380, child: Column(children: [
+            TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Group name')),
+            const SizedBox(height: 8),
+            Expanded(child: ListView(children: users.docs.where((d) => d.id != uid).map((d) {
+              final person = (d.data()['name'] ?? d.data()['email'] ?? 'User').toString();
+              return CheckboxListTile(value: selected.contains(d.id), title: Text(person),
+                onChanged: (value) => refresh(() {
+                  if (value == true) { selected.add(d.id); } else { selected.remove(d.id); }
+                }));
+            }).toList())),
+          ])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+            FilledButton(onPressed: nameController.text.trim().isEmpty || selected.isEmpty ? null : () => Navigator.pop(dialogContext, true), child: const Text('Create')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || selected.isEmpty || nameController.text.trim().isEmpty) { nameController.dispose(); return; }
+    try {
+      final members = [uid, ...selected]..sort();
+      final names = <String, String>{};
+      for (final d in users.docs) {
+        if (members.contains(d.id)) names[d.id] = (d.data()['name'] ?? d.data()['email'] ?? 'User').toString();
+      }
+      names[uid] = displayName(FirebaseAuth.instance.currentUser);
+      final doc = FirebaseFirestore.instance.collection('chats').doc();
+      final groupName = nameController.text.trim();
+      await doc.set({'members': members, 'memberNames': names, 'isGroup': true, 'groupName': groupName,
+        'lastMessage': 'Group created', 'updatedAt': FieldValue.serverTimestamp(), 'createdBy': uid});
+      if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) =>
+        ChatRoomPage(peerId: members.firstWhere((x) => x != uid), peerName: groupName, chatId: doc.id)));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Group তৈরি হয়নি: $e')));
+    } finally { nameController.dispose(); }
+  }
+
+  Widget _groups(String uid) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    stream: FirebaseFirestore.instance.collection('chats').where('members', arrayContains: uid).snapshots(),
+    builder: (context, s) {
+      if (s.hasError) return const Center(child: Text('Groups load হয়নি।'));
+      if (!s.hasData) return const Center(child: CircularProgressIndicator());
+      final groups = s.data!.docs.where((d) => d.data()['isGroup'] == true).where((d) =>
+        query.isEmpty || (d.data()['groupName'] ?? '').toString().toLowerCase().contains(query)).toList();
+      if (groups.isEmpty) return const _EmptyState(icon: Icons.groups_outlined, title: 'No groups yet', sub: 'উপরে group add আইকন চাপুন।');
+      return ListView(children: groups.map((d) {
+        final data = d.data();
+        final groupName = (data['groupName'] ?? 'Group').toString();
+        final members = List<String>.from(data['members'] ?? []);
+        return ListTile(leading: const CircleAvatar(backgroundColor: Color(0xFFE5EEFF), child: Icon(Icons.groups, color: blue)),
+          title: Text(groupName, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text('\${members.length} members • \${data['lastMessage'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+            ChatRoomPage(peerId: members.firstWhere((x) => x != uid), peerName: groupName, chatId: d.id)));
+      }).toList());
+    },
+  );
+
   Widget _contacts(String uid) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
     stream: FirebaseFirestore.instance.collection('users').limit(150).snapshots(),
     builder: (context, s) {
