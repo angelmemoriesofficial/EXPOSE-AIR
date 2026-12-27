@@ -263,7 +263,7 @@ fun ExposeAirApp() {
                             Text("EXPOSE AIR", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color.White)
                             Text("YOUR CONNECTION. YOUR CONTROL.", fontSize = 9.sp, color = Color.White.copy(alpha = 0.82f), letterSpacing = 1.2.sp)
                         }
-                        IconButton(onClick = { selected = "Me" }) {
+                        IconButton(onClick = { selected = "Settings" }) {
                             Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.White)
                         }
                     }
@@ -544,23 +544,10 @@ fun ExposeAirApp() {
                             Text("This shares through apps installed on your phone. Direct EXPOSE AIR user-to-user transfer and offline nearby sharing are not connected yet.", color = Muted, fontSize = 12.sp)
                         }
                         "Me", "Profile" -> {
-                            key(signedIn) {
-                                SoundSettingsCard(onSettingsChanged = { values ->
-                                    val uid = firebaseAuth.currentUser?.uid
-                                    if (uid != null) scope.launch {
-                                        try {
-                                            firestore.collection("users").document(uid).set(values + mapOf("updatedAt" to System.currentTimeMillis()), com.google.firebase.firestore.SetOptions.merge()).await()
-                                        } catch (e: Exception) {
-                                            authMessage = "Sound settings sync failed: ${e.localizedMessage ?: "try again"}"
-                                        }
-                                    }
-                                })
-                            }
                             ProfilePhotoCard(profilePhotoUri, onPhotoSelected = { uri ->
                                 val uid = firebaseAuth.currentUser?.uid
-                                if (uid == null) {
-                                    authMessage = "ছবি অ্যাকাউন্টে Sync করতে আগে Login করুন।"
-                                } else {
+                                if (uid == null) authMessage = "ছবি অ্যাকাউন্টে Sync করতে আগে Login করুন।"
+                                else {
                                     authMessage = "Profile photo uploading…"
                                     scope.launch {
                                         try {
@@ -573,14 +560,9 @@ fun ExposeAirApp() {
                                             cached.writeBytes(bytes)
                                             profilePhotoUri = Uri.fromFile(cached).toString()
                                             profilePrefs.edit().putString("photo_uri", profilePhotoUri).apply()
-                                            firestore.collection("users").document(uid).set(
-                                                mapOf("profilePhotoPath" to remotePath, "updatedAt" to System.currentTimeMillis()),
-                                                com.google.firebase.firestore.SetOptions.merge()
-                                            ).await()
+                                            firestore.collection("users").document(uid).set(mapOf("profilePhotoPath" to remotePath, "updatedAt" to System.currentTimeMillis()), com.google.firebase.firestore.SetOptions.merge()).await()
                                             authMessage = "Profile photo account-এ Sync হয়েছে।"
-                                        } catch (e: Exception) {
-                                            authMessage = "Photo sync failed: ${e.localizedMessage ?: "try again"}"
-                                        }
+                                        } catch (e: Exception) { authMessage = "Photo sync failed: ${e.localizedMessage ?: "try again"}" }
                                     }
                                 }
                             }, onPhotoRemoved = {
@@ -590,70 +572,40 @@ fun ExposeAirApp() {
                                 if (uid != null) scope.launch {
                                     try {
                                         ExposeSupabase.client.storage.from("air-files").delete("profiles/$uid/profile.jpg")
-                                        firestore.collection("users").document(uid).update(
-                                            mapOf("profilePhotoPath" to com.google.firebase.firestore.FieldValue.delete())
-                                        ).await()
+                                        firestore.collection("users").document(uid).update(mapOf("profilePhotoPath" to com.google.firebase.firestore.FieldValue.delete())).await()
                                         authMessage = "Profile photo removed."
-                                    } catch (e: Exception) {
-                                        authMessage = "Cloud photo remove failed: ${e.localizedMessage ?: "try again"}"
-                                    }
+                                    } catch (e: Exception) { authMessage = "Cloud photo remove failed: ${e.localizedMessage ?: "try again"}" }
                                 }
                             })
-                            FeatureCard("EXPOSE AIR account", "Create an account or sign in to use your private communication space.", Icons.Default.Person)
-                            PhoneOtpLoginPanel(firebaseAuth)
+                            FeatureCard("My Profile", firebaseAuth.currentUser?.email ?: "Your EXPOSE AIR account", Icons.Default.Person)
                             if (signedIn) {
                                 Text("You are signed in.", color = Gold, fontWeight = FontWeight.Bold)
                                 Button(onClick = {
                                     firebaseAuth.signOut()
                                     signedIn = false
+                                    selected = "Chats"
                                     authMessage = "Signed out successfully."
                                 }, enabled = !authBusy, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("Sign out") }
-                            } else {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(selected = authMode == "Sign in", onClick = { authMode = "Sign in"; authMessage = "" }, label = { Text("Sign in") })
-                                    FilterChip(selected = authMode == "Create account", onClick = { authMode = "Create account"; authMessage = "" }, label = { Text("Create account") })
-                                }
-                                OutlinedTextField(value = authEmail, onValueChange = { authEmail = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Email address") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = Muted, focusedLabelColor = Gold, cursorColor = Gold))
-                                OutlinedTextField(value = authPassword, onValueChange = { authPassword = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = Muted, focusedLabelColor = Gold, cursorColor = Gold))
-                                Button(onClick = {
-                                    if (authEmail.isBlank() || authPassword.length < 6) {
-                                        authMessage = "Enter a valid email and a password with at least 6 characters."
-                                    } else {
-                                        authBusy = true
-                                        authMessage = "Connecting securely…"
-                                        val task = if (authMode == "Sign in") {
-                                            firebaseAuth.signInWithEmailAndPassword(authEmail.trim(), authPassword)
-                                        } else {
-                                            firebaseAuth.createUserWithEmailAndPassword(authEmail.trim(), authPassword)
-                                        }
-                                        task.addOnCompleteListener { result ->
-                                            authBusy = false
-                                            if (result.isSuccessful) {
-                                                signedIn = firebaseAuth.currentUser != null
-                                                authMessage = if (authMode == "Sign in") {
-                                                    "Signed in successfully."
-                                                } else {
-                                                    "Account created successfully."
-                                                }
-                                            } else {
-                                                val error = result.exception
-                                                val code = (error as? FirebaseAuthException)?.errorCode
-                                                authMessage = buildString {
-                                                    append(error?.localizedMessage ?: "Authentication failed. Please try again.")
-                                                    append(" [")
-                                                    append(error?.javaClass?.simpleName ?: "UnknownError")
-                                                    if (!code.isNullOrBlank()) append(" / ").append(code)
-                                                    append("]")
-                                                }
-                                            }
+                            }
+                            if (authMessage.isNotBlank()) Text(authMessage, color = Muted, fontSize = 12.sp)
+                        }
+                        "Settings" -> {
+                            Text("SETTINGS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            key(signedIn) {
+                                SoundSettingsCard(onSettingsChanged = { values ->
+                                    val uid = firebaseAuth.currentUser?.uid
+                                    if (uid != null) scope.launch {
+                                        try {
+                                            firestore.collection("users").document(uid).set(values + mapOf("updatedAt" to System.currentTimeMillis()), com.google.firebase.firestore.SetOptions.merge()).await()
+                                        } catch (e: Exception) {
+                                            authMessage = "Sound settings sync failed: ${e.localizedMessage ?: "try again"}"
                                         }
                                     }
-                                }, enabled = !authBusy, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
-                                    if (authBusy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) else Text(if (authMode == "Sign in") "Sign in" else "Create account")
-                                }
+                                })
                             }
-                            if (authMessage.isNotBlank()) Text(authMessage, color = if (authMessage.contains("success", true)) Gold else Muted, fontSize = 12.sp)
-                            Text("Use your own email. Never share your password with anyone.", color = Muted, fontSize = 11.sp)
+                            Text("PRIVACY & SECURITY", color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            FeatureCard("Private account", "Your account settings are stored under your signed-in account.", Icons.Default.Security)
+                            if (authMessage.isNotBlank()) Text(authMessage, color = Muted, fontSize = 12.sp)
                         }
                         else -> {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -666,10 +618,6 @@ fun ExposeAirApp() {
                             }
                         }
                     }
-                }
-                item {
-                    Text("BUILD STATUS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    Text("Offline message drafts now persist on this device. Internet delivery, accounts, real calls and nearby-device mesh are not active yet.", color = Muted, fontSize = 12.sp)
                 }
                 }
             }
