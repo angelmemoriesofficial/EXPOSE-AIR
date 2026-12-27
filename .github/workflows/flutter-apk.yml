@@ -56,6 +56,7 @@ jobs:
           settings_kts = Path('android/settings.gradle.kts')
           app_kts = Path('android/app/build.gradle.kts')
           settings_groovy = Path('android/settings.gradle')
+          root_gradle = Path('android/build.gradle.kts')
           app_groovy = Path('android/app/build.gradle')
           if settings_kts.exists():
               s = settings_kts.read_text()
@@ -63,7 +64,9 @@ jobs:
               if 'com.google.gms.google-services' not in s:
                   s = s.replace('plugins {', 'plugins {\n' + plugin, 1)
               settings_kts.write_text(s)
-              a = app_kts.read_text()
+              root = root_gradle.read_text() if root_gradle.exists() else ''
+              library_sdk_patch = '''\nsubprojects {\n    plugins.withId("com.android.library") {\n        extensions.configure<com.android.build.gradle.LibraryExtension> {\n            compileSdk = 36\n        }\n    }\n}\n'''
+              if root and 'plugins.withId("com.android.library")' not in root:\n                  root_gradle.write_text(root + '\\n' + library_sdk_patch)\n              a = app_kts.read_text()
               a = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.expose.air"', a)
               a = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', a)
               a = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', a)
