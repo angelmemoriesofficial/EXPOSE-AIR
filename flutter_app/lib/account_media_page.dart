@@ -243,7 +243,7 @@ class _AccountMediaPageState extends State<AccountMediaPage> {
         subtitle: Text(path == null ? subtitle : 'Saved to your account'),
         trailing: busy
             ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-            : Wrap(mainAxisSize: MainAxisSize.min, children: [
+            : Wrap(children: [
                 if (path != null)
                   IconButton(onPressed: onPreview, icon: const Icon(Icons.play_arrow, color: _mediaBlue)),
                 IconButton(onPressed: onChoose, icon: const Icon(Icons.upload_file, color: _mediaBlue)),
