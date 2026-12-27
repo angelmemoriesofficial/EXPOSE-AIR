@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.auth.PhoneAuthCredential
@@ -84,6 +85,17 @@ fun ExposeAirApp() {
     if (profilePhotoUri == null) profilePhotoUri = profilePrefs.getString("photo_uri", null)
     val firebaseAuth = remember { FirebaseAuth.getInstance() }
     LaunchedEffect(firebaseAuth) { signedIn = firebaseAuth.currentUser != null }
+    LaunchedEffect(signedIn) {
+        if (signedIn) {
+            val userId = firebaseAuth.currentUser?.uid
+            if (userId != null) {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    firestore.collection("users").document(userId).collection("deviceTokens").document(token)
+                        .set(mapOf("token" to token, "platform" to "android", "updatedAt" to System.currentTimeMillis()))
+                }
+            }
+        }
+    }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedFile = uri
