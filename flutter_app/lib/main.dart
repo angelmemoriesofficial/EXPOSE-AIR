@@ -59,6 +59,21 @@ String displayName(User? u) => (u?.displayName?.trim().isNotEmpty == true)
     ? u!.displayName!.trim()
     : (u?.email?.split('@').first ?? 'EXPOSE AIR user');
 
+Future<void> _startCall(BuildContext context, String peerId, String peerName, bool video) async {
+  final user = FirebaseAuth.instance.currentUser!;
+  final ref = FirebaseFirestore.instance.collection('calls').doc();
+  await ref.set({
+    'callerId': user.uid, 'calleeId': peerId,
+    'callerName': displayName(user), 'calleeName': peerName,
+    'participants': [user.uid, peerId], 'type': video ? 'video' : 'audio',
+    'status': 'ringing', 'createdAt': FieldValue.serverTimestamp(),
+  });
+  if (context.mounted) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) =>
+      CallPage(callId: ref.id, peerName: peerName, isCaller: true, video: video)));
+  }
+}
+
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
   @override State<MainShell> createState() => _MainShellState();
@@ -565,8 +580,8 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
         const Text('EXPOSE AIR', style: TextStyle(fontSize: 10, color: Colors.white70)),
       ])),
     ]), actions: [
-      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CallPreviewPage(name: widget.peerName, video: false))), icon: const Icon(Icons.call)),
-      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CallPreviewPage(name: widget.peerName, video: true))), icon: const Icon(Icons.videocam)),
+      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CallPage(callId: '', peerName: widget.peerName, isCaller: true, video: false))), icon: const Icon(Icons.call)),
+      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CallPage(callId: '', peerName: widget.peerName, isCaller: true, video: true))), icon: const Icon(Icons.videocam)),
     ]),
     body: Column(children: [
       Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -755,18 +770,180 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
   );
 }
 
-class CallPreviewPage extends StatelessWidget {
-  final String name; final bool video;
-  const CallPreviewPage({super.key, required this.name, required this.video});
-  @override Widget build(BuildContext context) => Scaffold(backgroundColor: const Color(0xFF071A3A),
-    body: SafeArea(child: Column(children: [
-      const Spacer(), UserAvatar(name: name, size: 112), const SizedBox(height: 20),
-      Text(name, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
-      Text(video ? 'Video call' : 'Audio call', style: const TextStyle(color: Colors.white70)),
-      const SizedBox(height: 8), const Text('Call service will be connected in Stage 5.', style: TextStyle(color: Colors.white54, fontSize: 12)),
-      const Spacer(),
-      IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.call_end, color: Colors.white, size: 38)),
-      const SizedBox(height: 40),
+class CallPage extends StatefulWidget {
+  final String callId, peerName;
+  final bool isCaller, video;
+  const CallPage({super.key, required this.callId, required this.peerName, required this.isCaller, required this.video});
+  @override State<CallPage> createState() => _CallPageState();
+}
+class _CallPageState extends State<CallPage> {
+  final localRenderer = RTCVideoRenderer();
+  final remoteRenderer = RTCVideoRenderer();
+  RTCPeerConnection? peer;
+  MediaStream? localStream;
+  StreamSubscription? callSubscription;
+  StreamSubscription? candidateSubscription;
+  bool loading = true, muted = false, cameraOff = false, ending = false;
+  String status = 'Connecting…';
+  bool remoteDescriptionSet = false;
+  DocumentReference<Map<String, dynamic>> get callRef => FirebaseFirestore.instance.collection('calls').doc(widget.callId);
+
+  @override void initState() { super.initState(); _connect(); }
+
+  Future<void> _connect() async {
+    try {
+      await localRenderer.initialize();
+      await remoteRenderer.initialize();
+      final config = {
+        'iceServers': [
+          {'urls': 'stun:stun.l.google.com:19302'},
+          {'urls': 'stun:stun1.l.google.com:19302'},
+        ],
+      };
+      peer = await createPeerConnection(config);
+      peer!.onIceCandidate = (candidate) {
+        if (candidate.candidate == null || widget.callId.isEmpty) return;
+        final side = widget.isCaller ? 'callerCandidates' : 'calleeCandidates';
+        callRef.collection(side).add({
+          'candidate': candidate.candidate,
+          'sdpMid': candidate.sdpMid,
+          'sdpMLineIndex': candidate.sdpMLineIndex,
+        });
+      };
+      peer!.onTrack = (event) {
+        if (event.streams.isNotEmpty) {
+          remoteRenderer.srcObject = event.streams.first;
+          if (mounted) setState(() => status = 'Connected');
+        }
+      };
+      peer!.onIceConnectionState = (state) {
+        if (!mounted) return;
+        if (state == RTCIceConnectionState.RTCIceConnectionStateConnected) setState(() => status = 'Connected');
+        if (state == RTCIceConnectionState.RTCIceConnectionStateFailed) setState(() => status = 'Connection failed');
+      };
+      localStream = await navigator.mediaDevices.getUserMedia({
+        'audio': true,
+        'video': widget.video ? {'facingMode': 'user', 'width': 640, 'height': 480} : false,
+      });
+      localRenderer.srcObject = localStream;
+      for (final track in localStream!.getTracks()) { await peer!.addTrack(track, localStream!); }
+
+      if (widget.isCaller) {
+        final offer = await peer!.createOffer({'offerToReceiveAudio': 1, 'offerToReceiveVideo': widget.video ? 1 : 0});
+        await peer!.setLocalDescription(offer);
+        await callRef.update({'offer': {'sdp': offer.sdp, 'type': offer.type}});
+        callSubscription = callRef.snapshots().listen((snapshot) async {
+          final data = snapshot.data();
+          if (data == null || ending) return;
+          final answer = data['answer'];
+          if (answer is Map && !remoteDescriptionSet) {
+            await peer!.setRemoteDescription(RTCSessionDescription(answer['sdp'], answer['type']));
+            remoteDescriptionSet = true;
+            _watchCandidates('calleeCandidates');
+            if (mounted) setState(() => status = 'Connecting…');
+          }
+          if (data['status'] == 'rejected' || data['status'] == 'ended') {
+            if (mounted && !ending) setState(() => status = 'Call ended');
+          }
+        });
+      } else {
+        final snapshot = await callRef.get();
+        final offer = snapshot.data()?['offer'];
+        if (offer is! Map) throw Exception('Call offer not found.');
+        await peer!.setRemoteDescription(RTCSessionDescription(offer['sdp'], offer['type']));
+        remoteDescriptionSet = true;
+        _watchCandidates('callerCandidates');
+        final answer = await peer!.createAnswer({'offerToReceiveAudio': 1, 'offerToReceiveVideo': widget.video ? 1 : 0});
+        await peer!.setLocalDescription(answer);
+        await callRef.update({'answer': {'sdp': answer.sdp, 'type': answer.type}, 'status': 'connected'});
+        callSubscription = callRef.snapshots().listen((snapshot) {
+          final data = snapshot.data();
+          if (data != null && (data['status'] == 'ended' || data['status'] == 'rejected') && mounted && !ending) {
+            setState(() => status = 'Call ended');
+          }
+        });
+      }
+      if (mounted) setState(() { loading = false; status = 'Ringing…'; });
+    } catch (e) {
+      if (mounted) setState(() { loading = false; status = 'Could not connect'; });
+      if (widget.callId.isNotEmpty) {
+        try { await callRef.update({'status': 'failed', 'error': e.toString()}); } catch (_) {}
+      }
+    }
+  }
+
+  void _watchCandidates(String collection) {
+    candidateSubscription = callRef.collection(collection).snapshots().listen((snapshot) async {
+      for (final change in snapshot.docChanges) {
+        if (change.type != DocumentChangeType.added) continue;
+        final data = change.doc.data();
+        if (data == null || peer == null) continue;
+        try {
+          await peer!.addCandidate(RTCIceCandidate(data['candidate'], data['sdpMid'], data['sdpMLineIndex']));
+        } catch (_) {}
+      }
+    });
+  }
+
+  Future<void> _toggleMute() async {
+    muted = !muted;
+    for (final track in localStream?.getAudioTracks() ?? <MediaStreamTrack>[]) { track.enabled = !muted; }
+    if (mounted) setState(() {});
+  }
+  Future<void> _toggleCamera() async {
+    cameraOff = !cameraOff;
+    for (final track in localStream?.getVideoTracks() ?? <MediaStreamTrack>[]) { track.enabled = !cameraOff; }
+    if (mounted) setState(() {});
+  }
+  Future<void> _hangUp() async {
+    if (ending) return;
+    ending = true;
+    if (widget.callId.isNotEmpty) {
+      try { await callRef.update({'status': 'ended', 'endedAt': FieldValue.serverTimestamp()}); } catch (_) {}
+    }
+    if (mounted) Navigator.pop(context);
+  }
+  Future<void> _disposeRtc() async {
+    await callSubscription?.cancel();
+    await candidateSubscription?.cancel();
+    for (final track in localStream?.getTracks() ?? <MediaStreamTrack>[]) { await track.stop(); }
+    await localStream?.dispose();
+    await peer?.close();
+    await peer?.dispose();
+    await localRenderer.dispose();
+    await remoteRenderer.dispose();
+  }
+  @override void dispose() { _disposeRtc(); super.dispose(); }
+
+  @override Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFF071A3A),
+    body: SafeArea(child: Stack(children: [
+      Positioned.fill(child: widget.video && remoteRenderer.srcObject != null
+        ? RTCVideoView(remoteRenderer, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover)
+        : Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            UserAvatar(name: widget.peerName, size: 112),
+            const SizedBox(height: 20),
+            Text(widget.peerName, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+            Text(widget.video ? 'Video call' : 'Audio call', style: const TextStyle(color: Colors.white70)),
+          ]))),
+      if (widget.video && localRenderer.srcObject != null)
+        Positioned(top: 18, right: 16, width: 112, height: 160,
+          child: ClipRRect(borderRadius: BorderRadius.circular(14), child: RTCVideoView(localRenderer, mirror: true))),
+      Positioned(top: 18, left: 18, child: Text(loading ? 'Starting call…' : status,
+        style: const TextStyle(color: Colors.white70, fontSize: 13))),
+      Positioned(bottom: 42, left: 0, right: 0, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        IconButton(onPressed: _toggleMute, iconSize: 28,
+          icon: Icon(muted ? Icons.mic_off : Icons.mic, color: Colors.white),
+          style: IconButton.styleFrom(backgroundColor: Colors.white24)),
+        if (widget.video) const SizedBox(width: 18),
+        if (widget.video) IconButton(onPressed: _toggleCamera, iconSize: 28,
+          icon: Icon(cameraOff ? Icons.videocam_off : Icons.videocam, color: Colors.white),
+          style: IconButton.styleFrom(backgroundColor: Colors.white24)),
+        const SizedBox(width: 24),
+        IconButton(onPressed: _hangUp, iconSize: 32,
+          icon: const Icon(Icons.call_end, color: Colors.white),
+          style: IconButton.styleFrom(backgroundColor: Colors.red, padding: const EdgeInsets.all(16))),
+      ])),
     ])),
   );
 }
