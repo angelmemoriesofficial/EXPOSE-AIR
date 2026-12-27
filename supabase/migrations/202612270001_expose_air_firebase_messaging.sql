@@ -93,13 +93,10 @@ with check (
   auth.jwt()->>'sub' is not null
   and auth.jwt()->>'iss' = 'https://securetoken.google.com/expose-air'
   and auth.jwt()->>'aud' = 'expose-air'
-  and (
-    user_id = (select auth.jwt()->>'sub')
-    and exists (
-      select 1 from public.air_conversations c
-      where c.id = conversation_id and c.created_by = (select auth.jwt()->>'sub')
-    )
-    or public.air_is_member(conversation_id)
+  and exists (
+    select 1 from public.air_conversations c
+    where c.id = conversation_id
+      and c.created_by = (select auth.jwt()->>'sub')
   )
 );
 
@@ -176,3 +173,16 @@ using (
 grant select, insert, delete on public.air_conversations to anon, authenticated;
 grant select, insert, delete on public.air_conversation_members to anon, authenticated;
 grant select, insert on public.air_messages to anon, authenticated;
+
+-- Enable realtime delivery for chat messages.
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'air_messages'
+  ) then
+    alter publication supabase_realtime add table public.air_messages;
+  end if;
+end $$;
