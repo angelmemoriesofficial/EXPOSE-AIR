@@ -38,15 +38,26 @@ class Api(context: Context) {
 
     private fun save(res: String) {
         val j = JSONObject(res)
-        token = j.getString("access_token")
-        prefs.edit().putString("refresh", j.getString("refresh_token"))
-            .putString("uid", j.getJSONObject("user").getString("id")).apply()
+        val access = j.optString("access_token")
+        val refresh = j.optString("refresh_token")
+        val user = j.optJSONObject("user")
+        if (access.isBlank() || refresh.isBlank() || user == null || user.optString("id").isBlank()) {
+            throw Exception("Login session পাওয়া যায়নি। ইমেইল কনফার্ম করে আবার Log in করুন।")
+        }
+        token = access
+        prefs.edit().putString("refresh", refresh)
+            .putString("uid", user.getString("id")).apply()
     }
 
     fun signUp(email: String, pass: String, name: String) {
         token = ""
-        save(call("/auth/v1/signup", JSONObject().put("email", email).put("password", pass)
-            .put("data", JSONObject().put("name", name)), "POST"))
+        val response = call("/auth/v1/signup", JSONObject().put("email", email).put("password", pass)
+            .put("data", JSONObject().put("name", name)), "POST")
+        val j = JSONObject(response)
+        if (j.optString("access_token").isBlank()) {
+            throw Exception("Account তৈরি হয়েছে। আপনার ইমেইলে Supabase confirmation link পাঠানো হয়েছে। ইমেইল কনফার্ম করে তারপর Log in করুন।")
+        }
+        save(response)
     }
 
     fun login(email: String, pass: String) {
