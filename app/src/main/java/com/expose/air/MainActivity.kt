@@ -89,6 +89,7 @@ fun ExposeAirApp() {
     var activeChatName by remember { mutableStateOf("") }
     var chatDraft by remember { mutableStateOf("") }
     var chatMessages by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    var recentChats by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
     var chatError by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -164,6 +165,42 @@ fun ExposeAirApp() {
         onDispose {
             registration?.remove()
             chatMessages = emptyList()
+        }
+    }
+    DisposableEffect(signedIn) {
+        val uid = firebaseAuth.currentUser?.uid
+        val registration = if (signedIn && uid != null) {
+            firestore.collection("chats")
+                .whereArrayContains("members", uid)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        chatError = error.localizedMessage ?: "Chat list sync failed."
+                    } else {
+                        recentChats = emptyList()
+                        snapshot?.documents.orEmpty().forEach { chatDoc ->
+                            val members = chatDoc.get("members") as? List<*>
+                            val otherUid = members?.filterIsInstance<String>()?.firstOrNull { it != uid }
+                            if (otherUid != null) {
+                                firestore.collection("users").document(otherUid).get()
+                                    .addOnSuccessListener { profile ->
+                                        val entry = mapOf(
+                                            "chatId" to chatDoc.id,
+                                            "uid" to otherUid,
+                                            "name" to (profile.getString("displayName") ?: profile.getString("name") ?: "EXPOSE AIR User"),
+                                            "lastMessage" to (chatDoc.getString("lastMessage") ?: "Start a conversation"),
+                                            "updatedAt" to (chatDoc.getTimestamp("updatedAt")?.toDate()?.time?.toString() ?: "0")
+                                        )
+                                        recentChats = (recentChats.filterNot { it["chatId"] == chatDoc.id } + entry)
+                                            .sortedByDescending { it["updatedAt"]?.toLongOrNull() ?: 0L }
+                                    }
+                            }
+                        }
+                    }
+                }
+        } else null
+        onDispose {
+            registration?.remove()
+            recentChats = emptyList()
         }
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -310,72 +347,42 @@ fun ExposeAirApp() {
                                     placeholder = { Text("Search by phone number") },
                                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Muted) }
                                 )
-                                if (savedContacts.isEmpty()) {
+                                if (recentChats.isEmpty()) {
                                     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
                                         Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Icon(Icons.Default.Chat, contentDescription = null, tint = Gold, modifier = Modifier.size(34.dp))
                                             Spacer(Modifier.height(8.dp))
                                             Text("No conversations yet", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
-                                            Text("Open Contacts and add people to start.", color = Muted, fontSize = 12.sp)
+                                            Text("Contacts থেকে কাউকে বেছে নিয়ে প্রথম মেসেজ পাঠান।", color = Muted, fontSize = 12.sp)
                                             TextButton(onClick = { selected = "Contacts" }) { Text("Find contacts", color = Gold) }
                                         }
                                     }
                                 } else {
-                                    savedContacts.forEach { contact ->
+                                    recentChats.forEach { chat ->
                                         Card(
                                             modifier = Modifier.fillMaxWidth(),
                                             colors = CardDefaults.cardColors(containerColor = Panel),
-                                            shape = RoundedCornerShape(16.dp)
+                                            shape = RoundedCornerShape(16.dp),
+                                            onClick = {
+                                                activeChatId = chat["chatId"]
+                                                activeChatUid = chat["uid"]
+                                                activeChatName = chat["name"] ?: "EXPOSE AIR User"
+                                            }
                                         ) {
                                             Row(
                                                 Modifier.fillMaxWidth().padding(12.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Box(Modifier.size(48.dp).background(Color(0xFFEAF2FF), CircleShape), contentAlignment = Alignment.Center) {
-                                                    Text((contact["name"] ?: "E").take(1).uppercase(), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                                    Text((chat["name"] ?: "E").take(1).uppercase(), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                                                 }
                                                 Spacer(Modifier.width(12.dp))
                                                 Column(Modifier.weight(1f)) {
-                                                    Text(contact["name"] ?: "EXPOSE AIR User", color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold)
-                                                    Text(contact["phone"] ?: "Tap to chat", color = Muted, fontSize = 12.sp)
+                                                    Text(chat["name"] ?: "EXPOSE AIR User", color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold)
+                                                    Text(chat["lastMessage"] ?: "Start a conversation", color = Muted, fontSize = 12.sp, maxLines = 1)
                                                 }
                                                 Icon(Icons.Default.Chat, contentDescription = "Open chat", tint = Gold)
                                             }
-                                        }
-                                        // Open a private, two-member Firestore conversation.
-                                        Card(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                                            elevation = CardDefaults.cardElevation(0.dp)
-                                        ) {
-                                            TextButton(
-                                                onClick = {
-                                                    val me = firebaseAuth.currentUser?.uid
-                                                    val other = contact["uid"]
-                                                    if (me == null || other.isNullOrBlank()) {
-                                                        chatError = "এই contact-এর account ID পাওয়া যায়নি।"
-                                                    } else {
-                                                        val chatId = listOf(me, other).sorted().joinToString("_")
-                                                        activeChatUid = other
-                                                        activeChatName = contact["name"] ?: "EXPOSE AIR User"
-                                                        chatError = "Opening conversation…"
-                                                        firestore.collection("chats").document(chatId).set(
-                                                            mapOf(
-                                                                "members" to listOf(me, other).sorted(),
-                                                                "createdBy" to me,
-                                                                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                                                            ),
-                                                            com.google.firebase.firestore.SetOptions.merge()
-                                                        ).addOnSuccessListener {
-                                                            activeChatId = chatId
-                                                            chatError = ""
-                                                        }.addOnFailureListener { e ->
-                                                            chatError = e.localizedMessage ?: "Could not open chat."
-                                                        }
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) { Text("Chat with " + (contact["name"] ?: "contact"), color = Gold) }
                                         }
                                     }
                                 }
