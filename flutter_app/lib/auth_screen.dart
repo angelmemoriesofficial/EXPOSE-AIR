@@ -64,7 +64,7 @@ class _AuthScreenState extends State<AuthScreen>{
             const SizedBox(height:18),
             if(signup)...[_field(name,'Full name',Icons.person_outline),const SizedBox(height:12)],
             _field(email,'Email address',Icons.email_outlined,type:TextInputType.emailAddress),const SizedBox(height:12),
-            TextField(controller:password,obscureText:obscure,decoration:InputDecoration(style:const TextStyle(color:Colors.white),prefixIcon:const Icon(Icons.lock_outline,color:_gold),
+            TextField(controller:password,obscureText:obscure,style:const TextStyle(color:Colors.white),decoration:InputDecoration(prefixIcon:const Icon(Icons.lock_outline,color:_gold),
               hintText:'Password',filled:true,fillColor:const Color(0xFF0B2148),hintStyle:const TextStyle(color:Colors.white60),prefixIconColor:_gold,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.all(color:Colors.white24)),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:const BorderSide(color:_gold,width:1.4)),
               suffixIcon:IconButton(onPressed:()=>setState(()=>obscure=!obscure),icon:Icon(obscure?Icons.visibility_outlined:Icons.visibility_off_outlined)))),
             if(!signup)Align(alignment:Alignment.centerRight,child:TextButton(onPressed:busy?null:resetPassword,child:const Text('Forgot password?'))),
