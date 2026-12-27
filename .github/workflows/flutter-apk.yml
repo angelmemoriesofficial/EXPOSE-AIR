@@ -174,7 +174,7 @@ jobs:
               s = p.read_text()
               updated = s
               updated = updated.replace('flutter.compileSdkVersion', '36')
-              updated = re.sub(r'(compileSdk(?:Version)?\\s*(?:=\\s*)?)34\\b', r'\\g<1>36', updated)
+              updated = re.sub(r'(compileSdk(?:Version)?\s*(?:=\s*)?)34\b', r'\g<1>36', updated)
               if updated != s:
                   p.write_text(updated)
                   changed.append(str(p))
