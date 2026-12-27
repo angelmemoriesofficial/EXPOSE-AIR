@@ -66,7 +66,9 @@ jobs:
               settings_kts.write_text(s)
               root = root_gradle.read_text() if root_gradle.exists() else ''
               library_sdk_patch = '''\nsubprojects {\n    plugins.withId("com.android.library") {\n        extensions.configure<com.android.build.gradle.LibraryExtension> {\n            compileSdk = 36\n        }\n    }\n}\n'''
-              if root and 'plugins.withId("com.android.library")' not in root:\n                  root_gradle.write_text(root + '\\n' + library_sdk_patch)\n              a = app_kts.read_text()
+              if root and 'plugins.withId("com.android.library")' not in root:
+                  root_gradle.write_text(root + '\n' + library_sdk_patch)
+              a = app_kts.read_text()
               a = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.expose.air"', a)
               a = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', a)
               a = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', a)
