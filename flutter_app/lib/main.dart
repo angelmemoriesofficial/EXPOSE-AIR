@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -113,7 +114,34 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       const MePage(),
     ];
     return Scaffold(
-      body: IndexedStack(index: tab, children: pages),
+      body: Column(children: [
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance.collection('calls').where('participants', arrayContains: FirebaseAuth.instance.currentUser!.uid).snapshots(),
+          builder: (context, snapshot) {
+            if (!snapshot.hasData) return const SizedBox.shrink();
+            final pending = snapshot.data!.docs.where((d) =>
+              d.data()['calleeId'] == FirebaseAuth.instance.currentUser!.uid && d.data()['status'] == 'ringing').toList();
+            if (pending.isEmpty) return const SizedBox.shrink();
+            final call = pending.first;
+            final data = call.data();
+            final name = (data['callerName'] ?? 'EXPOSE AIR user').toString();
+            final video = data['type'] == 'video';
+            return Container(color: blue, child: ListTile(
+              leading: Icon(video ? Icons.videocam : Icons.call, color: Colors.white),
+              title: Text('Incoming ${video ? 'video' : 'audio'} call', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              subtitle: Text(name, style: const TextStyle(color: Colors.white70)),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(onPressed: () => call.reference.update({'status': 'rejected', 'endedAt': FieldValue.serverTimestamp()}),
+                  icon: const Icon(Icons.call_end, color: Colors.white)),
+                IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+                  CallPage(callId: call.id, peerName: name, isCaller: false, video: video))),
+                  icon: const Icon(Icons.call, color: Colors.white)),
+              ]),
+            ));
+          },
+        ),
+        Expanded(child: IndexedStack(index: tab, children: pages)),
+      ]),
       bottomNavigationBar: NavigationBar(
         height: 68, backgroundColor: Colors.white, selectedIndex: tab,
         onDestinationSelected: (v) => setState(() => tab = v),
@@ -580,8 +608,8 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
         const Text('EXPOSE AIR', style: TextStyle(fontSize: 10, color: Colors.white70)),
       ])),
     ]), actions: [
-      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CallPage(callId: '', peerName: widget.peerName, isCaller: true, video: false))), icon: const Icon(Icons.call)),
-      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CallPage(callId: '', peerName: widget.peerName, isCaller: true, video: true))), icon: const Icon(Icons.videocam)),
+      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _startCall(context, widget.peerId, widget.peerName, false))), icon: const Icon(Icons.call)),
+      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _startCall(context, widget.peerId, widget.peerName, true))), icon: const Icon(Icons.videocam)),
     ]),
     body: Column(children: [
       Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
