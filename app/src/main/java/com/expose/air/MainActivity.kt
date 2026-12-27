@@ -639,6 +639,26 @@ private fun LoginFirstScreen(
     status: String,
     onStatusChange: (String) -> Unit
 ) {
+    var fullName by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var showConfirmPassword by remember { mutableStateOf(false) }
+    val db = remember { FirebaseFirestore.getInstance() }
+
+    fun friendlyAuthError(error: Exception?): String {
+        val code = (error as? FirebaseAuthException)?.errorCode ?: ""
+        return when (code) {
+            "ERROR_INVALID_EMAIL" -> "ইমেইল ঠিকানাটি সঠিক নয়।"
+            "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> "ইমেইল অথবা পাসওয়ার্ড ভুল হয়েছে।"
+            "ERROR_USER_NOT_FOUND" -> "এই ইমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি।"
+            "ERROR_EMAIL_ALREADY_IN_USE" -> "এই ইমেইল দিয়ে আগে থেকেই অ্যাকাউন্ট খোলা আছে।"
+            "ERROR_WEAK_PASSWORD" -> "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।"
+            "ERROR_TOO_MANY_REQUESTS" -> "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।"
+            "ERROR_NETWORK_REQUEST_FAILED" -> "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।"
+            else -> "কাজটি সম্পন্ন হয়নি। ইমেইল, পাসওয়ার্ড ও ইন্টারনেট সংযোগ পরীক্ষা করুন।"
+        }
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Panel),
@@ -656,39 +676,94 @@ private fun LoginFirstScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(76.dp).background(Color.White, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
-                        Text("EXPOSE", color = Color(0xFF0A66FF), fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 1, softWrap = false)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("EX", color = Color(0xFF0A66FF), fontWeight = FontWeight.Black, fontSize = 17.sp)
+                            Text("POSE", color = Color(0xFF0A66FF), fontWeight = FontWeight.Black, fontSize = 17.sp)
+                        }
                     }
                     Text("EXPOSE AIR", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("YOUR CONNECTION. YOUR CONTROL.", color = Color.White.copy(alpha = 0.9f), fontSize = 10.sp, letterSpacing = 1.sp)
                 }
             }
-            Text("Welcome back", color = Color(0xFF172B4D), fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            Text("Sign in to continue to your private space.", color = Muted, fontSize = 13.sp)
-            PhoneOtpLoginPanel(auth)
+            Text(if (mode == "Sign in") "স্বাগতম" else "নতুন অ্যাকাউন্ট খুলুন", color = Color(0xFF172B4D), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(if (mode == "Sign in") "আপনার অ্যাকাউন্টে প্রবেশ করুন।" else "আপনার EXPOSE AIR অ্যাকাউন্ট তৈরি করুন।", color = Muted, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = mode == "Sign in", onClick = { onModeChange("Sign in"); onStatusChange("") }, label = { Text("Sign in") })
-                FilterChip(selected = mode == "Create account", onClick = { onModeChange("Create account"); onStatusChange("") }, label = { Text("Create account") })
+                FilterChip(selected = mode == "Sign in", onClick = { onModeChange("Sign in"); onStatusChange("") }, label = { Text("লগইন") })
+                FilterChip(selected = mode == "Create account", onClick = { onModeChange("Create account"); onStatusChange("") }, label = { Text("সাইন আপ") })
             }
-            OutlinedTextField(value = email, onValueChange = onEmailChange, modifier = Modifier.fillMaxWidth(), label = { Text("Email address") }, singleLine = true)
-            OutlinedTextField(value = password, onValueChange = onPasswordChange, modifier = Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+            if (mode == "Create account") {
+                OutlinedTextField(
+                    value = fullName, onValueChange = { fullName = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("আপনার নাম") }, singleLine = true
+                )
+            }
+            OutlinedTextField(
+                value = email, onValueChange = onEmailChange,
+                modifier = Modifier.fillMaxWidth(), label = { Text("ইমেইল") }, singleLine = true
+            )
+            OutlinedTextField(
+                value = password, onValueChange = onPasswordChange,
+                modifier = Modifier.fillMaxWidth(), label = { Text("পাসওয়ার্ড") }, singleLine = true,
+                visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = "পাসওয়ার্ড দেখুন")
+                    }
+                }
+            )
+            if (mode == "Create account") {
+                OutlinedTextField(
+                    value = confirmPassword, onValueChange = { confirmPassword = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("পাসওয়ার্ড নিশ্চিত করুন") }, singleLine = true,
+                    visualTransformation = if (showConfirmPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showConfirmPassword = !showConfirmPassword }) {
+                            Icon(if (showConfirmPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = "পাসওয়ার্ড দেখুন")
+                        }
+                    }
+                )
+            }
             Button(
                 onClick = {
-                    if (email.isBlank() || password.length < 6) onStatusChange("Enter a valid email and a password with at least 6 characters.")
-                    else {
-                        onBusyChange(true)
-                        onStatusChange("Connecting securely…")
-                        val task = if (mode == "Sign in") auth.signInWithEmailAndPassword(email.trim(), password)
-                                   else auth.createUserWithEmailAndPassword(email.trim(), password)
-                        task.addOnCompleteListener { result ->
-                            onBusyChange(false)
-                            if (result.isSuccessful) onStatusChange(if (mode == "Sign in") "Signed in successfully." else "Account created successfully.")
-                            else {
-                                val error = result.exception
-                                val code = (error as? FirebaseAuthException)?.errorCode
-                                onStatusChange(buildString {
-                                    append(error?.localizedMessage ?: "Authentication failed. Please try again.")
-                                    if (!code.isNullOrBlank()) append(" (").append(code).append(")")
-                                })
+                    val cleanEmail = email.trim()
+                    when {
+                        !android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() ->
+                            onStatusChange("সঠিক ইমেইল ঠিকানা লিখুন।")
+                        password.length < 6 ->
+                            onStatusChange("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।")
+                        mode == "Create account" && fullName.trim().isBlank() ->
+                            onStatusChange("আপনার নাম লিখুন।")
+                        mode == "Create account" && password != confirmPassword ->
+                            onStatusChange("দুইটি পাসওয়ার্ড মিলছে না।")
+                        else -> {
+                            onBusyChange(true)
+                            onStatusChange("একটু অপেক্ষা করুন…")
+                            if (mode == "Sign in") {
+                                auth.signInWithEmailAndPassword(cleanEmail, password).addOnCompleteListener { result ->
+                                    onBusyChange(false)
+                                    onStatusChange(if (result.isSuccessful) "লগইন সফল হয়েছে।" else friendlyAuthError(result.exception))
+                                }
+                            } else {
+                                auth.createUserWithEmailAndPassword(cleanEmail, password).addOnCompleteListener { result ->
+                                    val user = result.result?.user
+                                    if (!result.isSuccessful || user == null) {
+                                        onBusyChange(false)
+                                        onStatusChange(friendlyAuthError(result.exception))
+                                    } else {
+                                        val profile = mapOf(
+                                            "uid" to user.uid,
+                                            "name" to fullName.trim(),
+                                            "displayName" to fullName.trim(),
+                                            "email" to cleanEmail,
+                                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                        )
+                                        db.collection("users").document(user.uid).set(profile, com.google.firebase.firestore.SetOptions.merge())
+                                            .addOnCompleteListener { saveResult ->
+                                                onBusyChange(false)
+                                                onStatusChange(if (saveResult.isSuccessful) "অ্যাকাউন্ট তৈরি হয়েছে।" else "অ্যাকাউন্ট হয়েছে, তবে প্রোফাইল সংরক্ষণ হয়নি। আবার চেষ্টা করুন।")
+                                            }
+                                    }
+                                }
                             }
                         }
                     }
@@ -698,10 +773,29 @@ private fun LoginFirstScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.White)
             ) {
                 if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text(if (mode == "Sign in") "Sign in" else "Create account")
+                else Text(if (mode == "Sign in") "লগইন" else "অ্যাকাউন্ট তৈরি করুন")
             }
-            if (status.isNotBlank()) Text(status, color = if (status.contains("success", true)) Gold else Muted, fontSize = 12.sp)
-            Text("Your account and conversations stay private.", color = Muted, fontSize = 11.sp)
+            if (mode == "Sign in") {
+                TextButton(
+                    enabled = !busy && email.trim().isNotBlank(),
+                    onClick = {
+                        val cleanEmail = email.trim()
+                        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+                            onStatusChange("আগে সঠিক ইমেইল ঠিকানা লিখুন।")
+                        } else {
+                            onBusyChange(true)
+                            auth.sendPasswordResetEmail(cleanEmail).addOnCompleteListener { result ->
+                                onBusyChange(false)
+                                onStatusChange(if (result.isSuccessful) "পাসওয়ার্ড রিসেটের লিংক ইমেইলে পাঠানো হয়েছে।" else friendlyAuthError(result.exception))
+                            }
+                        }
+                    }
+                ) { Text("পাসওয়ার্ড ভুলে গেছেন?", color = Gold) }
+            }
+            if (status.isNotBlank()) {
+                Text(status, color = if (status.contains("সফল") || status.contains("তৈরি হয়েছে") || status.contains("পাঠানো হয়েছে")) Gold else Muted, fontSize = 12.sp)
+            }
+            Text("আপনার অ্যাকাউন্ট ও কথোপকথন ব্যক্তিগত থাকবে।", color = Muted, fontSize = 11.sp)
         }
     }
 }
