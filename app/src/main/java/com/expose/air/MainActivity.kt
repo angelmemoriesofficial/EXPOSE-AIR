@@ -102,6 +102,7 @@ fun ExposeAirApp() {
         val user = firebaseAuth.currentUser
         val userId = user?.uid
         if (signedIn && userId != null) {
+            loadExposeContacts(firestore, userId) { savedContacts = it }
             FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
                 firestore.collection("users").document(userId).collection("deviceTokens").document(token)
                     .set(mapOf("token" to token, "platform" to "android", "updatedAt" to System.currentTimeMillis()))
@@ -133,6 +134,32 @@ fun ExposeAirApp() {
             // Keep only this device's cached copy; the cloud copy remains private to the account.
         }
     }
+    DisposableEffect(activeChatId, signedIn) {
+        val chatId = activeChatId
+        val registration = if (signedIn && chatId != null) {
+            firestore.collection("chats").document(chatId).collection("messages")
+                .orderBy("createdAt")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        chatError = error.localizedMessage ?: "Message sync failed."
+                    } else {
+                        chatError = ""
+                        chatMessages = snapshot?.documents?.map { doc ->
+                            mapOf(
+                                "id" to doc.id,
+                                "senderId" to (doc.getString("senderId") ?: ""),
+                                "text" to (doc.getString("text") ?: ""),
+                                "createdAt" to (doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L)
+                            )
+                        } ?: emptyList()
+                    }
+                }
+        } else null
+        onDispose {
+            registration?.remove()
+            chatMessages = emptyList()
+        }
+    }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedFile = uri
@@ -146,6 +173,12 @@ fun ExposeAirApp() {
     var queuedMessages by remember {
         mutableStateOf(preferences.getStringSet("queued_messages", emptySet())?.toList() ?: emptyList())
     }
+    var activeChatId by remember { mutableStateOf<String?>(null) }
+    var activeChatUid by remember { mutableStateOf<String?>(null) }
+    var activeChatName by remember { mutableStateOf("") }
+    var chatDraft by remember { mutableStateOf("") }
+    var chatMessages by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    var chatError by remember { mutableStateOf("") }
 
     MaterialTheme(colorScheme = lightColorScheme(
         primary = Gold, background = Navy, surface = Panel,
@@ -269,61 +302,162 @@ fun ExposeAirApp() {
                     Text(selected.uppercase(), color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     when (selected) {
                         "Chats" -> {
-                            Text("RECENT CHATS", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search by phone number") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Muted) })
-                            if (savedContacts.isEmpty()) {
-                                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-                                    Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(Icons.Default.Chat, contentDescription = null, tint = Gold, modifier = Modifier.size(34.dp))
-                                        Spacer(Modifier.height(8.dp))
-                                        Text("No conversations yet", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
-                                        Text("Open Contacts and add people to start.", color = Muted, fontSize = 12.sp)
-                                        TextButton(onClick = { selected = "Contacts" }) { Text("Find contacts", color = Gold) }
+                            if (activeChatId == null) {
+                                Text("RECENT CHATS", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                OutlinedTextField(
+                                    value = contactPhone, onValueChange = { contactPhone = it },
+                                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                    placeholder = { Text("Search by phone number") },
+                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Muted) }
+                                )
+                                if (savedContacts.isEmpty()) {
+                                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                                        Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Icon(Icons.Default.Chat, contentDescription = null, tint = Gold, modifier = Modifier.size(34.dp))
+                                            Spacer(Modifier.height(8.dp))
+                                            Text("No conversations yet", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
+                                            Text("Open Contacts and add people to start.", color = Muted, fontSize = 12.sp)
+                                            TextButton(onClick = { selected = "Contacts" }) { Text("Find contacts", color = Gold) }
+                                        }
                                     }
-                                }
-                            } else {
-                                savedContacts.forEach { contact ->
-                                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Box(Modifier.size(48.dp).background(Color(0xFFEAF2FF), CircleShape), contentAlignment = Alignment.Center) {
-                                                Text((contact["name"] ?: "E").take(1).uppercase(), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                } else {
+                                    savedContacts.forEach { contact ->
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = CardDefaults.cardColors(containerColor = Panel),
+                                            shape = RoundedCornerShape(16.dp)
+                                        ) {
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Box(Modifier.size(48.dp).background(Color(0xFFEAF2FF), CircleShape), contentAlignment = Alignment.Center) {
+                                                    Text((contact["name"] ?: "E").take(1).uppercase(), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(contact["name"] ?: "EXPOSE AIR User", color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold)
+                                                    Text(contact["phone"] ?: "Tap to chat", color = Muted, fontSize = 12.sp)
+                                                }
+                                                Icon(Icons.Default.Chat, contentDescription = "Open chat", tint = Gold)
                                             }
-                                            Spacer(Modifier.width(12.dp))
-                                            Column(Modifier.weight(1f)) {
-                                                Text(contact["name"] ?: "EXPOSE AIR User", color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold)
-                                                Text(contact["phone"] ?: "Tap to open contact", color = Muted, fontSize = 12.sp)
-                                            }
-                                            Icon(Icons.Default.Call, contentDescription = "Call", tint = Gold)
+                                        }
+                                        // Open a private, two-member Firestore conversation.
+                                        androidx.compose.foundation.clickable
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                            elevation = CardDefaults.cardElevation(0.dp)
+                                        ) {
+                                            TextButton(
+                                                onClick = {
+                                                    val me = firebaseAuth.currentUser?.uid
+                                                    val other = contact["uid"]
+                                                    if (me == null || other.isNullOrBlank()) {
+                                                        chatError = "এই contact-এর account ID পাওয়া যায়নি।"
+                                                    } else {
+                                                        val chatId = listOf(me, other).sorted().joinToString("_")
+                                                        activeChatUid = other
+                                                        activeChatName = contact["name"] ?: "EXPOSE AIR User"
+                                                        chatError = "Opening conversation…"
+                                                        firestore.collection("chats").document(chatId).set(
+                                                            mapOf(
+                                                                "members" to listOf(me, other).sorted(),
+                                                                "createdBy" to me,
+                                                                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                                            ),
+                                                            com.google.firebase.firestore.SetOptions.merge()
+                                                        ).addOnSuccessListener {
+                                                            activeChatId = chatId
+                                                            chatError = ""
+                                                        }.addOnFailureListener { e ->
+                                                            chatError = e.localizedMessage ?: "Could not open chat."
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) { Text("Chat with " + (contact["name"] ?: "contact"), color = Gold) }
                                         }
                                     }
                                 }
-                            }
-                            Text("MESSAGE DRAFTS", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            OutlinedTextField(
-                                value = message, onValueChange = { message = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Write a message") },
-                                placeholder = { Text("Type something to queue…") },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Gold, unfocusedBorderColor = Muted,
-                                    focusedLabelColor = Gold, cursorColor = Gold
-                                )
-                            )
-                            Button(
-                                onClick = { if (message.isNotBlank()) { val updated = queuedMessages + message.trim(); queuedMessages = updated; preferences.edit().putStringSet("queued_messages", updated.toSet()).apply(); message = "" } },
-                                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
-                            ) { Icon(Icons.Default.Send, null); Spacer(Modifier.width(8.dp)); Text("Save to offline queue") }
-                            Text("Saved messages stay on this device when you close the app. They are not delivered to other people yet.", color = Muted, fontSize = 12.sp)
-                            if (queuedMessages.isNotEmpty()) {
-                                Text("OFFLINE DRAFTS", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                queuedMessages.forEachIndexed { index, saved ->
-                                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
-                                        Text(saved, modifier = Modifier.fillMaxWidth().padding(14.dp), color = Color(0xFF172B4D), fontSize = 14.sp)
+                                if (chatError.isNotBlank()) Text(chatError, color = Muted, fontSize = 12.sp)
+                            } else {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { activeChatId = null; activeChatUid = null; activeChatName = ""; chatError = "" }) {
+                                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Gold)
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(activeChatName, color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
+                                        Text("EXPOSE AIR chat", color = Muted, fontSize = 11.sp)
+                                    }
+                                    Icon(Icons.Default.Call, contentDescription = "Call", tint = Gold)
+                                }
+                                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                                    Column(
+                                        Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 440.dp).padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (chatMessages.isEmpty()) {
+                                            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                                Text("Say hello to start chatting.", color = Muted, fontSize = 13.sp)
+                                            }
+                                        } else {
+                                            chatMessages.forEach { item ->
+                                                val mine = item["senderId"] == firebaseAuth.currentUser?.uid
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                                                    Surface(
+                                                        color = if (mine) Color(0xFFD8EBFF) else Color(0xFFF0F3F8),
+                                                        shape = RoundedCornerShape(18.dp)
+                                                    ) {
+                                                        Text(
+                                                            item["text"] as? String ?: "",
+                                                            modifier = Modifier.widthIn(max = 260.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                                                            color = Color(0xFF172B4D), fontSize = 14.sp
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (chatError.isNotBlank()) Text(chatError, color = ExposeRed, fontSize = 11.sp)
                                     }
                                 }
-                                TextButton(onClick = { queuedMessages = emptyList(); preferences.edit().remove("queued_messages").apply() }) {
-                                    Text("Clear saved drafts", color = Gold)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = chatDraft, onValueChange = { chatDraft = it },
+                                        modifier = Modifier.weight(1f), singleLine = true,
+                                        placeholder = { Text("Type a message…") }
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            val me = firebaseAuth.currentUser?.uid
+                                            val chatId = activeChatId
+                                            val body = chatDraft.trim()
+                                            if (me != null && chatId != null && body.isNotEmpty()) {
+                                                val chatRef = firestore.collection("chats").document(chatId)
+                                                val messageData = mapOf(
+                                                    "senderId" to me,
+                                                    "text" to body,
+                                                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                                )
+                                                chatRef.collection("messages").add(messageData)
+                                                    .addOnSuccessListener {
+                                                        chatRef.set(
+                                                            mapOf(
+                                                                "lastMessage" to body,
+                                                                "lastSenderId" to me,
+                                                                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                                            ),
+                                                            com.google.firebase.firestore.SetOptions.merge()
+                                                        )
+                                                        chatDraft = ""
+                                                    }
+                                                    .addOnFailureListener { e -> chatError = e.localizedMessage ?: "Message send failed." }
+                                            }
+                                        },
+                                        enabled = chatDraft.isNotBlank()
+                                    ) { Icon(Icons.Default.Send, contentDescription = "Send message", tint = Gold) }
                                 }
+                                Text("Messages sync live between signed-in members.", color = Muted, fontSize = 11.sp)
                             }
                         }
                         "Contacts" -> {
