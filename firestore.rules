@@ -55,6 +55,10 @@ service cloud.firestore {
       allow update, delete: if signedIn() && resource.data.userId == request.auth.uid;
     }
 
+    function isCallMember(callId) {
+      return signedIn() && request.auth.uid in get(/databases/$(database)/documents/calls/$(callId)).data.participants;
+    }
+
     match /calls/{callId} {
       allow create: if signedIn()
         && request.resource.data.callerId == request.auth.uid
@@ -64,6 +68,14 @@ service cloud.firestore {
         && request.auth.uid in resource.data.participants
         && request.resource.data.participants == resource.data.participants;
       allow delete: if false;
+      match /callerCandidates/{candidateId} {
+        allow read, create: if isCallMember(callId);
+        allow update, delete: if false;
+      }
+      match /calleeCandidates/{candidateId} {
+        allow read, create: if isCallMember(callId);
+        allow update, delete: if false;
+      }
     }
   }
 }
