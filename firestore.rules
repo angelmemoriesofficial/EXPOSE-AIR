@@ -29,14 +29,14 @@ service cloud.firestore {
         allow read: if isChatMember(chatId);
         allow create: if isChatMember(chatId)
           && request.resource.data.senderId == request.auth.uid
-          && request.resource.data.type in ['text', 'image', 'file', 'audio']
+          && request.resource.data.type in ['text', 'image', 'video', 'file', 'audio']
           && (
             (request.resource.data.type == 'text'
               && request.resource.data.text is string
               && request.resource.data.text.size() > 0
               && request.resource.data.text.size() <= 5000)
             ||
-            (request.resource.data.type in ['image', 'file', 'audio']
+            (request.resource.data.type in ['image', 'video', 'file', 'audio']
               && request.resource.data.mediaUrl is string
               && request.resource.data.fileName is string)
           );
