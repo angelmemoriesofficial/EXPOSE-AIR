@@ -660,19 +660,53 @@ class CallsPage extends StatefulWidget {
 }
 class _CallsPageState extends State<CallsPage> {
   int filter = 0;
-  @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Calls', style: TextStyle(fontWeight: FontWeight.w800)),
-      actions: [IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Call history will be connected in Stage 5.'))), icon: const Icon(Icons.add_call))]),
-    body: Column(children: [
-      Padding(padding: const EdgeInsets.all(16), child: Row(children: ['All', 'Missed', 'Outgoing'].asMap().entries.map((e) =>
-        Expanded(child: GestureDetector(onTap: () => setState(() => filter = e.key), child: Container(
-          margin: const EdgeInsets.only(right: 7), padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: BoxDecoration(color: filter == e.key ? blue : Colors.white, borderRadius: BorderRadius.circular(12)),
-          child: Text(e.value, textAlign: TextAlign.center, style: TextStyle(color: filter == e.key ? Colors.white : ink, fontWeight: FontWeight.w700)),
-        )))).toList())),
-      const Expanded(child: _EmptyState(icon: Icons.call_outlined, title: 'No calls yet', sub: 'Your recent calls will appear here.')),
-    ]),
-  );
+  @override Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Calls', style: TextStyle(fontWeight: FontWeight.w800))),
+      body: Column(children: [
+        Padding(padding: const EdgeInsets.all(16), child: Row(children: ['All', 'Missed', 'Outgoing'].asMap().entries.map((e) =>
+          Expanded(child: GestureDetector(onTap: () => setState(() => filter = e.key), child: Container(
+            margin: const EdgeInsets.only(right: 7), padding: const EdgeInsets.symmetric(vertical: 11),
+            decoration: BoxDecoration(color: filter == e.key ? blue : Colors.white, borderRadius: BorderRadius.circular(12)),
+            child: Text(e.value, textAlign: TextAlign.center, style: TextStyle(color: filter == e.key ? Colors.white : ink, fontWeight: FontWeight.w700)),
+          )))).toList())),
+        Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance.collection('calls').where('participants', arrayContains: uid).snapshots(),
+          builder: (context, s) {
+            if (s.hasError) return const Center(child: Text('Call history load হয়নি।'));
+            if (!s.hasData) return const Center(child: CircularProgressIndicator());
+            final docs = s.data!.docs.where((d) {
+              final m = d.data();
+              if (filter == 1) return ['missed', 'rejected', 'failed'].contains(m['status']);
+              if (filter == 2) return m['callerId'] == uid;
+              return true;
+            }).toList()..sort((x, y) {
+              final xt = x.data()['createdAt'] as Timestamp?;
+              final yt = y.data()['createdAt'] as Timestamp?;
+              return (yt?.millisecondsSinceEpoch ?? 0).compareTo(xt?.millisecondsSinceEpoch ?? 0);
+            });
+            if (docs.isEmpty) return const _EmptyState(icon: Icons.call_outlined, title: 'No calls yet', sub: 'আপনার কল হিস্ট্রি এখানে দেখা যাবে।');
+            return ListView.builder(itemCount: docs.length, itemBuilder: (context, i) {
+              final d = docs[i]; final m = d.data();
+              final outgoing = m['callerId'] == uid;
+              final name = (outgoing ? m['calleeName'] : m['callerName'] ?? 'EXPOSE AIR user').toString();
+              final video = m['type'] == 'video';
+              final status = (m['status'] ?? 'unknown').toString();
+              final time = (m['createdAt'] as Timestamp?)?.toDate();
+              return ListTile(
+                leading: CircleAvatar(backgroundColor: const Color(0xFFE5EEFF), child: Icon(video ? Icons.videocam : Icons.call, color: blue)),
+                title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('${outgoing ? 'Outgoing' : 'Incoming'} • $status${time == null ? '' : ' • ${TimeOfDay.fromDateTime(time).format(context)}'}'),
+                trailing: Icon(outgoing ? Icons.call_made : Icons.call_received, color: status == 'missed' ? Colors.red : blue),
+                onTap: () => _startCall(context, outgoing ? (m['calleeId'] ?? '').toString() : (m['callerId'] ?? '').toString(), name, video),
+              );
+            });
+          },
+        )),
+      ]),
+    );
+  }
 }
 
 class MePage extends StatefulWidget {
