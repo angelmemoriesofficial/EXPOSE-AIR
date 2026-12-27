@@ -220,7 +220,7 @@ fun ExposeAirApp() {
                                             val target = result["uid"]
                                             if (uid == null) contactStatus = "আগে Phone বা Email দিয়ে sign in করুন।"
                                             else if (target != null) firestore.collection("users").document(uid).collection("contacts").document(target).set(result)
-                                                .addOnSuccessListener { contactStatus = "Contact added."; loadExposeContacts(firestore, uid) }
+                                                .addOnSuccessListener { contactStatus = "Contact added."; loadExposeContacts(firestore, uid) { savedContacts = it } }
                                                 .addOnFailureListener { e -> contactStatus = e.localizedMessage ?: "Could not add contact." }
                                         }, colors = ButtonDefaults.buttonColors(containerColor = Gold)) { Text("Add") }
                                     }
@@ -228,7 +228,7 @@ fun ExposeAirApp() {
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("MY CONTACTS", color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { firebaseAuth.currentUser?.uid?.let { loadExposeContacts(firestore, it) } }) { Text("Refresh") }
+                                TextButton(onClick = { firebaseAuth.currentUser?.uid?.let { loadExposeContacts(firestore, it) { savedContacts = it } } }) { Text("Refresh") }
                             }
                             savedContacts.forEach { contact ->
                                 Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
@@ -280,6 +280,7 @@ fun ExposeAirApp() {
                             Text("This shares through apps installed on your phone. Direct EXPOSE AIR user-to-user transfer and offline nearby sharing are not connected yet.", color = Muted, fontSize = 12.sp)
                         }
                         "Profile" -> {
+                            ProfilePhotoCard(profilePhotoUri, onPhotoSelected = { uri -> profilePhotoUri = uri.toString(); profilePrefs.edit().putString("photo_uri", uri.toString()).apply() }, onPhotoRemoved = { profilePhotoUri = null; profilePrefs.edit().remove("photo_uri").apply() })
                             FeatureCard("EXPOSE AIR account", "Create an account or sign in to use your private communication space.", Icons.Default.Person)
                             PhoneOtpLoginPanel(firebaseAuth)
                             if (signedIn) {
