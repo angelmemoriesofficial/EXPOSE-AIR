@@ -108,6 +108,7 @@ fun ExposeAirApp() {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val firestore = remember { FirebaseFirestore.getInstance() }
+    val firebaseAuth = remember { FirebaseAuth.getInstance() }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val action = pendingCallAction
         val callId = pendingCallId
@@ -161,7 +162,6 @@ fun ExposeAirApp() {
     }
     val profilePrefs = remember { context.getSharedPreferences("expose_air_profile", android.content.Context.MODE_PRIVATE) }
     if (profilePhotoUri == null) profilePhotoUri = profilePrefs.getString("photo_uri", null)
-    val firebaseAuth = remember { FirebaseAuth.getInstance() }
     DisposableEffect(firebaseAuth) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             signedIn = auth.currentUser != null
