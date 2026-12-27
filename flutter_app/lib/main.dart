@@ -362,6 +362,31 @@ class _CallsPageState extends State<CallsPage> {
 
 class MePage extends StatelessWidget {
   const MePage({super.key});
+  Future<void> _editProfile(BuildContext context, User user) async {
+    final controller = TextEditingController(text: displayName(user));
+    final name = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('Edit profile'),
+      content: TextField(controller: controller, autofocus: true, maxLength: 40,
+        decoration: const InputDecoration(labelText: 'Display name', hintText: 'Your name')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Save')),
+      ],
+    ));
+    controller.dispose();
+    if (name == null || name.isEmpty || name == displayName(user)) return;
+    try {
+      await user.updateDisplayName(name);
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+        'uid': user.uid, 'name': name, 'email': user.email ?? '',
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      await user.reload();
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated successfully.')));
+    } catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Profile update failed: $e')));
+    }
+  }
   @override Widget build(BuildContext context) {
     final u = FirebaseAuth.instance.currentUser!;
     return Scaffold(appBar: AppBar(title: const Text('Me', style: TextStyle(fontWeight: FontWeight.w800))),
@@ -371,20 +396,87 @@ class MePage extends StatelessWidget {
           Text(displayName(u), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20, color: ink)),
           Text(u.email ?? '', style: const TextStyle(color: muted)),
           const SizedBox(height: 12),
-          OutlinedButton.icon(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile editing will be added in Stage 2.'))),
+          OutlinedButton.icon(onPressed: () => _editProfile(context, u),
             icon: const Icon(Icons.edit_outlined), label: const Text('Edit profile')),
         ]))),
         const SizedBox(height: 12),
-        _meItem(Icons.shield_outlined, 'Privacy & Security'),
-        _meItem(Icons.notifications_outlined, 'Notifications'),
-        _meItem(Icons.settings_outlined, 'Settings'),
-        ListTile(leading: const Icon(Icons.logout, color: blue), title: const Text('Sign out'), onTap: () => FirebaseAuth.instance.signOut()),
+        ListTile(leading: const Icon(Icons.shield_outlined, color: blue), title: const Text('Privacy & Security'),
+          trailing: const Icon(Icons.chevron_right, color: muted),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppSettingsPage(initialTab: 1)))),
+        ListTile(leading: const Icon(Icons.notifications_outlined, color: blue), title: const Text('Notifications'),
+          trailing: const Icon(Icons.chevron_right, color: muted),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppSettingsPage(initialTab: 0)))),
+        ListTile(leading: const Icon(Icons.settings_outlined, color: blue), title: const Text('Settings'),
+          trailing: const Icon(Icons.chevron_right, color: muted),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppSettingsPage()))),
+        ListTile(leading: const Icon(Icons.logout, color: blue), title: const Text('Sign out'),
+          onTap: () => showDialog(context: context, builder: (d) => AlertDialog(
+            title: const Text('Sign out?'), content: const Text('আপনি কি EXPOSE AIR থেকে বের হতে চান?'),
+            actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+              FilledButton(onPressed: () { Navigator.pop(d); FirebaseAuth.instance.signOut(); }, child: const Text('Sign out'))],
+          ))),
         const Center(child: Padding(padding: EdgeInsets.all(16), child: Text('EXPOSE AIR', style: TextStyle(color: muted, fontSize: 11, letterSpacing: 2)))),
       ]),
     );
   }
-  Widget _meItem(IconData icon, String title) => ListTile(leading: Icon(icon, color: blue), title: Text(title), trailing: const Icon(Icons.chevron_right, color: muted),
-    onTap: () {});
+}
+
+class AppSettingsPage extends StatefulWidget {
+  final int initialTab;
+  const AppSettingsPage({super.key, this.initialTab = 0});
+  @override State<AppSettingsPage> createState() => _AppSettingsPageState();
+}
+class _AppSettingsPageState extends State<AppSettingsPage> {
+  bool notifications = true, showOnline = true, readReceipts = true, loading = true;
+  String get uid => FirebaseAuth.instance.currentUser!.uid;
+  @override void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    try {
+      final snap = await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      final settings = Map<String, dynamic>.from(snap.data()?['settings'] ?? {});
+      if (!mounted) return;
+      setState(() {
+        notifications = settings['notifications'] as bool? ?? true;
+        showOnline = settings['showOnline'] as bool? ?? true;
+        readReceipts = settings['readReceipts'] as bool? ?? true;
+        loading = false;
+      });
+    } catch (_) { if (mounted) setState(() => loading = false); }
+  }
+  Future<void> _save(String key, bool value) async {
+    setState(() {
+      if (key == 'notifications') notifications = value;
+      if (key == 'showOnline') showOnline = value;
+      if (key == 'readReceipts') readReceipts = value;
+    });
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(uid).set({
+        'settings': {key: value}, 'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('সেটিংস সেভ হয়নি: $e')));
+    }
+  }
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Settings', style: TextStyle(fontWeight: FontWeight.w800))),
+    body: loading ? const Center(child: CircularProgressIndicator()) : ListView(padding: const EdgeInsets.all(16), children: [
+      const Text('GENERAL', style: TextStyle(color: muted, fontWeight: FontWeight.w800, letterSpacing: 1)),
+      SwitchListTile(contentPadding: EdgeInsets.zero, secondary: const Icon(Icons.notifications_active_outlined, color: blue),
+        title: const Text('Notifications'), subtitle: const Text('Notification preference for this account'),
+        value: notifications, onChanged: (v) => _save('notifications', v)),
+      const Divider(),
+      const SizedBox(height: 12),
+      const Text('PRIVACY & SECURITY', style: TextStyle(color: muted, fontWeight: FontWeight.w800, letterSpacing: 1)),
+      SwitchListTile(contentPadding: EdgeInsets.zero, secondary: const Icon(Icons.circle_outlined, color: blue),
+        title: const Text('Show online status'), subtitle: const Text('Allow contacts to see when you are active'),
+        value: showOnline, onChanged: (v) => _save('showOnline', v)),
+      SwitchListTile(contentPadding: EdgeInsets.zero, secondary: const Icon(Icons.done_all, color: blue),
+        title: const Text('Read receipts'), subtitle: const Text('Share message read status'),
+        value: readReceipts, onChanged: (v) => _save('readReceipts', v)),
+      const SizedBox(height: 18),
+      const Text('Changes are saved to your EXPOSE AIR account.', style: TextStyle(color: muted, fontSize: 12)),
+    ]),
+  );
 }
 
 class CallPreviewPage extends StatelessWidget {
