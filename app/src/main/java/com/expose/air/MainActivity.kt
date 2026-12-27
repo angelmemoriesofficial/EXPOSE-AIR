@@ -1,6 +1,8 @@
 package com.expose.air
 
 import android.os.Bundle
+import android.app.Activity
+import java.util.concurrent.TimeUnit
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -26,6 +28,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.PhoneAuthOptions
+import com.google.firebase.auth.PhoneAuthProvider
+import com.google.firebase.auth.PhoneAuthCredential
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -214,6 +219,7 @@ fun ExposeAirApp() {
                         }
                         "Profile" -> {
                             FeatureCard("EXPOSE AIR account", "Create an account or sign in to use your private communication space.", Icons.Default.Person)
+                            PhoneOtpLoginPanel(firebaseAuth)
                             if (signedIn) {
                                 Text("You are signed in.", color = Gold, fontWeight = FontWeight.Bold)
                                 Button(onClick = {
@@ -314,6 +320,96 @@ private fun FeatureTile(title: String, icon: androidx.compose.ui.graphics.vector
             Icon(icon, null, tint = Gold, modifier = Modifier.size(28.dp))
             Spacer(Modifier.height(9.dp))
             Text(title, color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+    }
+}
+
+
+@Composable
+private fun PhoneOtpLoginPanel(auth: FirebaseAuth) {
+    val context = LocalContext.current
+    var phone by remember { mutableStateOf("+880") }
+    var otp by remember { mutableStateOf("") }
+    var verificationId by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    val callbacks = remember(auth) {
+        object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+            override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+                auth.signInWithCredential(credential).addOnCompleteListener { task ->
+                    busy = false
+                    message = if (task.isSuccessful) "Phone number verified. Signed in successfully."
+                    else task.exception?.localizedMessage ?: "Phone sign-in failed."
+                }
+            }
+            override fun onVerificationFailed(e: com.google.firebase.FirebaseException) {
+                busy = false
+                message = e.localizedMessage ?: "OTP could not be sent. Check Firebase Phone settings."
+            }
+            override fun onCodeSent(id: String, token: PhoneAuthProvider.ForceResendingToken) {
+                verificationId = id
+                busy = false
+                message = "OTP sent. Enter the 6-digit code."
+            }
+        }
+    }
+
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("PHONE NUMBER LOGIN / SIGNUP", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
+            Text("Country code সহ নম্বর লিখুন, যেমন +8801XXXXXXXXX", color = Muted, fontSize = 12.sp)
+            OutlinedTextField(
+                value = phone, onValueChange = { phone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(16) },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Phone number") }, singleLine = true
+            )
+            if (verificationId == null) {
+                Button(
+                    onClick = {
+                        val activity = context as? Activity
+                        if (activity == null) {
+                            message = "Please open this screen inside EXPOSE AIR."
+                        } else if (!phone.startsWith("+") || phone.length < 10) {
+                            message = "Enter a valid phone number with country code."
+                        } else {
+                            busy = true
+                            message = "Sending OTP…"
+                            val options = PhoneAuthOptions.newBuilder(auth)
+                                .setPhoneNumber(phone)
+                                .setTimeout(60L, TimeUnit.SECONDS)
+                                .setActivity(activity)
+                                .setCallbacks(callbacks)
+                                .build()
+                            PhoneAuthProvider.verifyPhoneNumber(options)
+                        }
+                    },
+                    enabled = !busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.White)
+                ) { Text(if (busy) "Please wait…" else "Send OTP") }
+            } else {
+                OutlinedTextField(
+                    value = otp, onValueChange = { otp = it.filter(Char::isDigit).take(6) },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("6-digit OTP") }, singleLine = true
+                )
+                Button(
+                    onClick = {
+                        val id = verificationId
+                        if (id != null && otp.length == 6) {
+                            busy = true
+                            val credential = PhoneAuthProvider.getCredential(id, otp)
+                            auth.signInWithCredential(credential).addOnCompleteListener { task ->
+                                busy = false
+                                message = if (task.isSuccessful) "Phone verified. Signed in successfully."
+                                else task.exception?.localizedMessage ?: "OTP verification failed."
+                            }
+                        } else message = "Enter the 6-digit OTP."
+                    },
+                    enabled = !busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.White)
+                ) { Text(if (busy) "Verifying…" else "Verify OTP / Sign in") }
+                TextButton(onClick = { verificationId = null; otp = ""; message = "" }) { Text("Change phone number") }
+            }
+            if (message.isNotBlank()) Text(message, color = Muted, fontSize = 12.sp)
         }
     }
 }
