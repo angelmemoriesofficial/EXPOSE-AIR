@@ -533,7 +533,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
       final ref = FirebaseStorage.instance.ref('chat_media/$cid/${DateTime.now().millisecondsSinceEpoch}_$safeName');
       final task = await ref.putFile(file);
       final url = await task.ref.getDownloadURL();
-      final preview = type == 'image' ? '📷 Photo' : type == 'audio' ? '🎤 Voice message' : '📎 $fileName';
+      final preview = type == 'image' ? '📷 Photo' : type == 'video' ? '🎬 Video' : type == 'audio' ? '🎤 Voice message' : '📎 $fileName';
       await _sendPayload({'type': type, 'mediaUrl': url, 'fileName': fileName, 'text': ''}, preview);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ফাইল পাঠানো যায়নি। Firebase Storage চালু আছে কি না দেখুন। $e')));
@@ -551,6 +551,14 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ফাইল নির্বাচন করা যায়নি: $e')));
+    }
+  }
+  Future<void> pickVideo() async {
+    try {
+      final x = await ImagePicker().pickVideo(source: ImageSource.gallery);
+      if (x != null) await _upload(File(x.path), x.name, 'video');
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ভিডিও নির্বাচন করা যায়নি: $e')));
     }
   }
   Future<void> toggleRecording() async {
@@ -586,14 +594,14 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
     if (type == 'audio' && m['mediaUrl'] != null) {
       return AudioMessagePlayer(url: m['mediaUrl'].toString(), mine: mine);
     }
-    if (type == 'file' && m['mediaUrl'] != null) {
+    if ((type == 'file' || type == 'video') && m['mediaUrl'] != null) {
       return Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.insert_drive_file, color: mine ? Colors.white : blue, size: 28),
+        Icon(type == 'video' ? Icons.video_file : Icons.insert_drive_file, color: mine ? Colors.white : blue, size: 28),
         const SizedBox(width: 8),
         Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text((m['fileName'] ?? 'File').toString(), style: TextStyle(color: mine ? Colors.white : ink, fontWeight: FontWeight.w600)),
+          Text(type == 'video' ? 'Video' : (m['fileName'] ?? 'File').toString(), style: TextStyle(color: mine ? Colors.white : ink, fontWeight: FontWeight.w600)),
           TextButton(onPressed: () => launchUrl(Uri.parse(m['mediaUrl'].toString()), mode: LaunchMode.externalApplication),
-            child: Text('Open file', style: TextStyle(color: mine ? Colors.white70 : blue))),
+            child: Text(type == 'video' ? 'Open video' : 'Open file', style: TextStyle(color: mine ? Colors.white70 : blue))),
         ])),
       ]);
     }
@@ -635,11 +643,15 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
         },
       )),
       SafeArea(top: false, child: Container(color: Colors.white, padding: const EdgeInsets.fromLTRB(5, 7, 5, 7), child: Row(children: [
-        PopupMenuButton<String>(onSelected: (v) => pickFile(imageOnly: v == 'image'),
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'image', child: ListTile(dense: true, leading: Icon(Icons.image), title: Text('Photo'))),
-            PopupMenuItem(value: 'file', child: ListTile(dense: true, leading: Icon(Icons.attach_file), title: Text('File'))),
-          ], icon: const Icon(Icons.add_circle_outline, color: muted)),
+        PopupMenuButton<String>(onSelected: (v) {
+          if (v == 'image') { pickFile(imageOnly: true); }
+          else if (v == 'video') { pickVideo(); }
+          else { pickFile(); }
+        }, itemBuilder: (_) => const [
+          PopupMenuItem(value: 'image', child: ListTile(dense: true, leading: Icon(Icons.image), title: Text('Photo'))),
+          PopupMenuItem(value: 'video', child: ListTile(dense: true, leading: Icon(Icons.video_file), title: Text('Video'))),
+          PopupMenuItem(value: 'file', child: ListTile(dense: true, leading: Icon(Icons.attach_file), title: Text('File'))),
+        ], icon: const Icon(Icons.add_circle_outline, color: muted)),
         IconButton(onPressed: toggleRecording, icon: Icon(recording ? Icons.stop_circle : Icons.mic,
           color: recording ? Colors.red : muted)),
         Expanded(child: TextField(controller: input, minLines: 1, maxLines: 5, textInputAction: TextInputAction.send,
