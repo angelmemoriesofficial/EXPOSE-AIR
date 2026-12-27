@@ -608,8 +608,8 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
         const Text('EXPOSE AIR', style: TextStyle(fontSize: 10, color: Colors.white70)),
       ])),
     ]), actions: [
-      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _startCall(context, widget.peerId, widget.peerName, false))), icon: const Icon(Icons.call)),
-      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _startCall(context, widget.peerId, widget.peerName, true))), icon: const Icon(Icons.videocam)),
+      IconButton(onPressed: () => _startCall(context, widget.peerId, widget.peerName, false), icon: const Icon(Icons.call)),
+      IconButton(onPressed: () => _startCall(context, widget.peerId, widget.peerName, true), icon: const Icon(Icons.videocam)),
     ]),
     body: Column(children: [
       Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
