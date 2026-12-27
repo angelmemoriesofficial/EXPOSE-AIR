@@ -14,7 +14,9 @@ import 'package:flutter/material.dart';
 import 'auth_screen.dart';
 import 'account_media_page.dart';
 
-const blue = Color(0xFF0A66FF);
+const blue = Color(0xFF145BDB);
+const gold = Color(0xFFFFC94A);
+const navy = Color(0xFF071A3D);
 const ink = Color(0xFF172033);
 const muted = Color(0xFF8A94A6);
 const page = Color(0xFFF7F9FC);
@@ -36,7 +38,11 @@ class ExposeAirApp extends StatelessWidget {
       useMaterial3: true,
       scaffoldBackgroundColor: page,
       colorScheme: ColorScheme.fromSeed(seedColor: blue, primary: blue),
-      appBarTheme: const AppBarTheme(backgroundColor: blue, foregroundColor: Colors.white, elevation: 0),
+      appBarTheme: const AppBarTheme(backgroundColor: navy, foregroundColor: Colors.white, elevation: 0, centerTitle: false),
+    navigationBarTheme: NavigationBarThemeData(backgroundColor: navy, indicatorColor: gold.withOpacity(.22),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+        color: states.contains(WidgetState.selected) ? gold : Colors.white70,
+        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500))),
     ),
     home: const AuthGate(),
   );
@@ -144,13 +150,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         Expanded(child: IndexedStack(index: tab, children: pages)),
       ]),
       bottomNavigationBar: NavigationBar(
-        height: 68, backgroundColor: Colors.white, selectedIndex: tab,
+        height: 68, backgroundColor: navy, selectedIndex: tab,
         onDestinationSelected: (v) => setState(() => tab = v),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Chats'),
-          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Contacts'),
-          NavigationDestination(icon: Icon(Icons.call_outlined), selectedIcon: Icon(Icons.call), label: 'Calls'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Me'),
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outline, color: Colors.white70), selectedIcon: Icon(Icons.chat_bubble, color: gold), label: 'Chats'),
+          NavigationDestination(icon: Icon(Icons.people_outline, color: Colors.white70), selectedIcon: Icon(Icons.people, color: gold), label: 'Contacts'),
+          NavigationDestination(icon: Icon(Icons.call_outlined, color: Colors.white70), selectedIcon: Icon(Icons.call, color: gold), label: 'Calls'),
+          NavigationDestination(icon: Icon(Icons.person_outline, color: Colors.white70), selectedIcon: Icon(Icons.person, color: gold), label: 'Me'),
         ],
       ),
     );
