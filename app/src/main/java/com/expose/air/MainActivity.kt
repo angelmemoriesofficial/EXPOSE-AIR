@@ -58,7 +58,7 @@ fun ExposeAirApp() {
     var contactStatus by remember { mutableStateOf("") }
     var contactResults by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
     var savedContacts by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
-    var profilePhotoUri by remember { mutableStateOf(contextSafePlaceholder()) }
+    var profilePhotoUri by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
     var phoneNumber by remember { mutableStateOf("") }
     var selectedFile by remember { mutableStateOf<Uri?>(null) }
@@ -236,7 +236,7 @@ fun ExposeAirApp() {
                                         Column(Modifier.weight(1f)) { Text(contact["name"] ?: "User", color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold); Text(contact["phone"] ?: "", color = Muted, fontSize = 12.sp) }
                                         TextButton(onClick = {
                                             val uid = firebaseAuth.currentUser?.uid; val target = contact["uid"]
-                                            if (uid != null && target != null) firestore.collection("users").document(uid).collection("contacts").document(target).delete().addOnSuccessListener { loadExposeContacts(firestore, uid) }
+                                            if (uid != null && target != null) firestore.collection("users").document(uid).collection("contacts").document(target).delete().addOnSuccessListener { loadExposeContacts(firestore, uid) { savedContacts = it } }
                                         }) { Text("Remove", color = ExposeRed) }
                                     }
                                 }
@@ -358,9 +358,6 @@ fun ExposeAirApp() {
     }
 }
 
-@Composable
-private fun contextSafePlaceholder(): String? = null
-
 private fun loadExposeContacts(db: FirebaseFirestore, uid: String, onLoaded: (List<Map<String, String>>) -> Unit) {
     db.collection("users").document(uid).collection("contacts").get().addOnSuccessListener { snap ->
         onLoaded(snap.documents.map { d -> mapOf("uid" to d.id, "name" to (d.getString("name") ?: "EXPOSE AIR User"), "phone" to (d.getString("phone") ?: "")) })
@@ -390,7 +387,8 @@ private fun ProfilePhotoCard(photoUri: String?, onPhotoSelected: (Uri) -> Unit, 
     }
 }
 
-@Composable\nprivate fun FeatureCard(title: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+@Composable
+private fun FeatureCard(title: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = Gold, modifier = Modifier.size(34.dp))
