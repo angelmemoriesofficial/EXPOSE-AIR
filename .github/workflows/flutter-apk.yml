@@ -65,6 +65,8 @@ jobs:
               settings_kts.write_text(s)
               a = app_kts.read_text()
               a = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.expose.air"', a)
+              a = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', a)
+              a = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', a)
               a = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "com.expose.air"', a)
               a = re.sub(r'versionCode\s*=\s*flutter.versionCode', 'versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()', a)
               if 'id("com.google.gms.google-services")' not in a:
@@ -91,6 +93,10 @@ jobs:
               settings_groovy.write_text(s)
               a = app_groovy.read_text()
               a = re.sub(r"applicationId ['\"][^'\"]+['\"]", "applicationId 'com.expose.air'", a)
+              a = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', a)
+              a = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 36', a)
+              a = re.sub(r'compileSdk\s+flutter\.compileSdkVersion', 'compileSdk 36', a)
+              a = re.sub(r'compileSdk\s+\d+', 'compileSdk 36', a)
               a = re.sub(r'versionCode flutter.versionCode', 'versionCode 1000 + System.getenv("GITHUB_RUN_NUMBER").toInteger()', a)
               if "id 'com.google.gms.google-services'" not in a:
                   a = a.replace('plugins {', "plugins {\n    id 'com.google.gms.google-services'", 1)
