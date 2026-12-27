@@ -169,7 +169,7 @@ class _ChatsPageState extends State<ChatsPage> {
                 final members = List<String>.from(data['members'] ?? []);
                 final other = members.firstWhere((x) => x != uid, orElse: () => uid);
                 final names = Map<String, dynamic>.from(data['memberNames'] ?? {});
-                final name = (names[other] ?? 'EXPOSE AIR user').toString();
+                final name = (data['isGroup'] == true ? (data['groupName'] ?? 'Group') : (names[other] ?? 'EXPOSE AIR user')).toString();
                 final stamp = data['updatedAt'] as Timestamp?;
                 final time = stamp == null ? '' : TimeOfDay.fromDateTime(stamp.toDate()).format(context);
                 return ListTile(
@@ -185,7 +185,7 @@ class _ChatsPageState extends State<ChatsPage> {
                       Container(padding: const EdgeInsets.all(6), decoration: const BoxDecoration(color: blue, shape: BoxShape.circle),
                         child: Text('${data['unreadCount_$uid']}', style: const TextStyle(color: Colors.white, fontSize: 10))),
                   ]),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatRoomPage(peerId: other, peerName: name))),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatRoomPage(peerId: other, peerName: name, chatId: filtered[i].id))),
                 );
               },
             );
