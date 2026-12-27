@@ -8,6 +8,9 @@ import android.app.Activity
 import java.util.concurrent.TimeUnit
 import android.content.Intent
 import android.net.Uri
+import android.media.AudioAttributes
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.provider.OpenableColumns
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -53,6 +56,7 @@ private val ExposeRed = Color(0xFFE53935)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        createExposeAirMessageChannel()
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
@@ -657,4 +661,18 @@ private fun playExposeSignatureTone(style: String) {
             track.release()
         } catch (_: Exception) { }
     }.start()
+}
+
+private fun createExposeAirMessageChannel() {
+    if (android.os.Build.VERSION.SDK_INT < 26) return
+    val manager = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (manager.getNotificationChannel("expose_air_messages_v1") != null) return
+    val sound = Uri.parse("android.resource://" + packageName + "/" + R.raw.expose_notification)
+    val audio = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+    val channel = NotificationChannel("expose_air_messages_v1", "EXPOSE AIR Messages", NotificationManager.IMPORTANCE_HIGH)
+    channel.description = "New EXPOSE AIR message alerts"
+    channel.setSound(sound, audio)
+    channel.enableVibration(true)
+    manager.createNotificationChannel(channel)
 }
