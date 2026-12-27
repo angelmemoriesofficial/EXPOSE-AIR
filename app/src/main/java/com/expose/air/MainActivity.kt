@@ -6,6 +6,10 @@ import java.util.concurrent.TimeUnit
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import com.google.firebase.firestore.FirebaseFirestore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
@@ -38,6 +42,7 @@ private val Navy = Color(0xFFF2F6FC)
 private val Panel = Color(0xFFFFFFFF)
 private val Gold = Color(0xFF1684F8)
 private val Muted = Color(0xFF71839B)
+private val ExposeRed = Color(0xFFE53935)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +54,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun ExposeAirApp() {
     var selected by remember { mutableStateOf("Chats") }
+    var contactPhone by remember { mutableStateOf("+880") }
+    var contactStatus by remember { mutableStateOf("") }
+    var contactResults by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
+    var savedContacts by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
+    var profilePhotoUri by remember { mutableStateOf(contextSafePlaceholder()) }
     var message by remember { mutableStateOf("") }
     var phoneNumber by remember { mutableStateOf("") }
     var selectedFile by remember { mutableStateOf<Uri?>(null) }
@@ -61,6 +71,9 @@ fun ExposeAirApp() {
     var signedIn by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val firestore = remember { FirebaseFirestore.getInstance() }
+    val profilePrefs = remember { context.getSharedPreferences("expose_air_profile", android.content.Context.MODE_PRIVATE) }
+    if (profilePhotoUri == null) profilePhotoUri = profilePrefs.getString("photo_uri", null)
     val firebaseAuth = remember { FirebaseAuth.getInstance() }
     LaunchedEffect(firebaseAuth) { signedIn = firebaseAuth.currentUser != null }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -85,10 +98,11 @@ fun ExposeAirApp() {
             containerColor = Navy,
             bottomBar = {
                 NavigationBar(containerColor = Panel, contentColor = Gold) {
-                    listOf("Home", "Chats", "Calls", "Files", "Profile").forEach { item ->
+                    listOf("Home", "Chats", "Contacts", "Calls", "Files", "Profile").forEach { item ->
                         val icon = when (item) {
                             "Home" -> Icons.Default.Home
                             "Chats" -> Icons.Default.Chat
+                            "Contacts" -> Icons.Default.Contacts
                             "Calls" -> Icons.Default.Call
                             "Files" -> Icons.Default.Folder
                             else -> Icons.Default.Person
@@ -121,7 +135,7 @@ fun ExposeAirApp() {
                         Box(
                             modifier = Modifier.size(46.dp).background(Gold, RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center
-                        ) { Text("EA", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp) }
+                        ) { Row { Text("E", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp); Text("X", color = ExposeRed, fontWeight = FontWeight.Black, fontSize = 18.sp); Text("POSE", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp) } }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text("EXPOSE AIR", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color(0xFF172B4D))
@@ -180,6 +194,54 @@ fun ExposeAirApp() {
                                     Text("Clear saved drafts", color = Gold)
                                 }
                             }
+                        }
+                        "Contacts" -> {
+                            Text("Find EXPOSE AIR users by phone number", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
+                            OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(16) }, modifier = Modifier.fillMaxWidth(), label = { Text("Phone number (+880...)") }, singleLine = true)
+                            Button(onClick = {
+                                val number = contactPhone.trim()
+                                if (number.length < 10 || !number.startsWith("+")) contactStatus = "Country code সহ সঠিক নম্বর দিন।"
+                                else {
+                                    contactStatus = "Searching…"
+                                    firestore.collection("users").whereEqualTo("phoneNumber", number).limit(10).get()
+                                        .addOnSuccessListener { snap ->
+                                            contactResults = snap.documents.filter { it.id != firebaseAuth.currentUser?.uid }.map { d -> mapOf("uid" to d.id, "name" to (d.getString("displayName") ?: "EXPOSE AIR User"), "phone" to (d.getString("phoneNumber") ?: number)) }
+                                            contactStatus = if (contactResults.isEmpty()) "এই নম্বরে কোনো registered EXPOSE AIR user পাওয়া যায়নি।" else "নিচের user-কে Add Contact করুন।"
+                                        }.addOnFailureListener { e -> contactStatus = e.localizedMessage ?: "Search failed. Firestore rules/configuration দেখুন।" }
+                                }
+                            }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.White)) { Text("Search user") }
+                            if (contactStatus.isNotBlank()) Text(contactStatus, color = Muted, fontSize = 12.sp)
+                            contactResults.forEach { result ->
+                                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) { Text(result["name"] ?: "User", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold); Text(result["phone"] ?: "", color = Muted, fontSize = 12.sp) }
+                                        Button(onClick = {
+                                            val uid = firebaseAuth.currentUser?.uid
+                                            val target = result["uid"]
+                                            if (uid == null) contactStatus = "আগে Phone বা Email দিয়ে sign in করুন।"
+                                            else if (target != null) firestore.collection("users").document(uid).collection("contacts").document(target).set(result)
+                                                .addOnSuccessListener { contactStatus = "Contact added."; loadExposeContacts(firestore, uid) }
+                                                .addOnFailureListener { e -> contactStatus = e.localizedMessage ?: "Could not add contact." }
+                                        }, colors = ButtonDefaults.buttonColors(containerColor = Gold)) { Text("Add") }
+                                    }
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("MY CONTACTS", color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { firebaseAuth.currentUser?.uid?.let { loadExposeContacts(firestore, it) } }) { Text("Refresh") }
+                            }
+                            savedContacts.forEach { contact ->
+                                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) { Text(contact["name"] ?: "User", color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold); Text(contact["phone"] ?: "", color = Muted, fontSize = 12.sp) }
+                                        TextButton(onClick = {
+                                            val uid = firebaseAuth.currentUser?.uid; val target = contact["uid"]
+                                            if (uid != null && target != null) firestore.collection("users").document(uid).collection("contacts").document(target).delete().addOnSuccessListener { loadExposeContacts(firestore, uid) }
+                                        }) { Text("Remove", color = ExposeRed) }
+                                    }
+                                }
+                            }
+                            Text("নোট: Search-এর জন্য user-কে অন্তত একবার sign in করে profile directory-তে যুক্ত হতে হবে। Contacts Firebase-এ সেভ হয়।", color = Muted, fontSize = 11.sp)
                         }
                         "Calls" -> {
                             FeatureCard("Make a phone call", "Open your phone dialer. In-app voice/video calling needs a secure calling server.", Icons.Default.Call)
@@ -296,7 +358,7 @@ fun ExposeAirApp() {
 }
 
 @Composable
-private fun FeatureCard(title: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private fun contextSafePlaceholder(): String? = null\n\nprivate fun loadExposeContacts(db: FirebaseFirestore, uid: String) {\n    db.collection("users").document(uid).collection("contacts").get().addOnSuccessListener { snap ->\n        savedContacts = snap.documents.map { d -> mapOf("uid" to d.id, "name" to (d.getString("name") ?: "EXPOSE AIR User"), "phone" to (d.getString("phone") ?: "")) }\n    }\n}\n\n@Composable\nprivate fun ProfilePhotoCard(photoUri: String?, onPhotoSelected: (Uri) -> Unit, onPhotoRemoved: () -> Unit) {\n    val context = LocalContext.current\n    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->\n        if (uri != null) { try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }; onPhotoSelected(uri) }\n    }\n    val bitmap = remember(photoUri) {\n        if (photoUri == null) null else try { context.contentResolver.openInputStream(Uri.parse(photoUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } } catch (_: Exception) { null }\n    }\n    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {\n        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {\n            if (bitmap != null) Image(bitmap = bitmap, contentDescription = "Profile photo", modifier = Modifier.size(104.dp).background(Navy, CircleShape))\n            else Box(Modifier.size(104.dp).background(Navy, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Default.Person, null, tint = Gold, modifier = Modifier.size(56.dp)) }\n            Text("PROFILE PHOTO", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)\n            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n                Button(onClick = { picker.launch(arrayOf("image/*")) }, colors = ButtonDefaults.buttonColors(containerColor = Gold)) { Text(if (photoUri == null) "Choose photo" else "Change photo") }\n                if (photoUri != null) TextButton(onClick = onPhotoRemoved) { Text("Remove", color = ExposeRed) }\n            }\n            Text("ছবি এই ফোনে সংরক্ষিত থাকবে।", color = Muted, fontSize = 11.sp)\n        }\n    }\n}\n\n@Composable\nprivate fun FeatureCard(title: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = Gold, modifier = Modifier.size(34.dp))
