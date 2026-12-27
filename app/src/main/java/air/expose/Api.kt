@@ -6,8 +6,8 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-// Set your Supabase project URL and anon/public key. Never use service_role here.
-const val BASE = "https://YOUR-PROJECT.supabase.co"
+// Set your Supabase anon/public key. Never use service_role here.
+const val BASE = "https://dzbsgsvddposiekfbuyb.supabase.co"
 const val KEY = "YOUR-ANON-KEY"
 
 class Api(context: Context) {
