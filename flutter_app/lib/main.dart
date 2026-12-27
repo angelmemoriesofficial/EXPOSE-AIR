@@ -805,6 +805,7 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
     try {
       await FirebaseFirestore.instance.collection('users').doc(uid).set({
         'settings': {key: value}, 'updatedAt': FieldValue.serverTimestamp(),
+        if (key == 'showOnline') 'isOnline': value,
       }, SetOptions(merge: true));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('সেটিংস সেভ হয়নি: $e')));
