@@ -245,7 +245,8 @@ fun ExposeAirApp() {
                                     "caption" to (doc.getString("caption") ?: ""),
                                     "fileName" to (doc.getString("fileName") ?: "Media"),
                                     "mediaType" to (doc.getString("mediaType") ?: "file"),
-                                    "createdAt" to (doc.getLong("createdAt") ?: 0L).toString()
+                                    "createdAt" to (doc.getLong("createdAt") ?: 0L).toString(),
+                                "storagePath" to (doc.getString("storagePath") ?: "")
                                 )
                             }
                     }
@@ -608,8 +609,12 @@ fun ExposeAirApp() {
                                                 TextButton(onClick = {
                                                     scope.launch {
                                                         try {
+                                                            val storagePath = post["storagePath"].orEmpty()
+                                                            if (storagePath.isNotBlank()) {
+                                                                ExposeSupabase.client.storage.from("air-files").delete(storagePath)
+                                                            }
                                                             firestore.collection("moments").document(post["id"]!!).delete().await()
-                                                            momentStatus = "Moment removed."
+                                                            momentStatus = "Moment and media removed."
                                                         } catch (e: Exception) {
                                                             momentStatus = e.localizedMessage ?: "Could not remove moment."
                                                         }
