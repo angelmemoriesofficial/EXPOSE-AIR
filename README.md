@@ -31,3 +31,7 @@ A 5 km offline range cannot be guaranteed by a normal phone-to-phone Bluetooth o
 
 ## Package
 `com.expose.air`
+
+## EXPOSE AIR Messenger UI
+
+The Android app now uses an imo-inspired blue-and-white messenger layout with Moments, a recent-contacts chat list, and four bottom tabs: Chats, Contacts, Calls, and Me. EXPOSE AIR branding is retained, including the red X.
