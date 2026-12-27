@@ -67,7 +67,7 @@ Future<void> _startCall(BuildContext context, String peerId, String peerName, bo
     'callerId': user.uid, 'calleeId': peerId,
     'callerName': displayName(user), 'calleeName': peerName,
     'participants': [user.uid, peerId], 'type': video ? 'video' : 'audio',
-    'status': 'ringing', 'createdAt': FieldValue.serverTimestamp(),
+    'status': 'preparing', 'createdAt': FieldValue.serverTimestamp(),
   });
   if (context.mounted) {
     Navigator.push(context, MaterialPageRoute(builder: (_) =>
@@ -690,7 +690,7 @@ class _CallsPageState extends State<CallsPage> {
             return ListView.builder(itemCount: docs.length, itemBuilder: (context, i) {
               final d = docs[i]; final m = d.data();
               final outgoing = m['callerId'] == uid;
-              final name = (outgoing ? m['calleeName'] : m['callerName'] ?? 'EXPOSE AIR user').toString();
+              final name = (outgoing ? (m['calleeName'] ?? 'EXPOSE AIR user') : (m['callerName'] ?? 'EXPOSE AIR user')).toString();
               final video = m['type'] == 'video';
               final status = (m['status'] ?? 'unknown').toString();
               final time = (m['createdAt'] as Timestamp?)?.toDate();
@@ -894,7 +894,7 @@ class _CallPageState extends State<CallPage> {
       if (widget.isCaller) {
         final offer = await peer!.createOffer({'offerToReceiveAudio': 1, 'offerToReceiveVideo': widget.video ? 1 : 0});
         await peer!.setLocalDescription(offer);
-        await callRef.update({'offer': {'sdp': offer.sdp, 'type': offer.type}});
+        await callRef.update({'offer': {'sdp': offer.sdp, 'type': offer.type}, 'status': 'ringing'});
         callSubscription = callRef.snapshots().listen((snapshot) async {
           final data = snapshot.data();
           if (data == null || ending) return;
@@ -926,7 +926,7 @@ class _CallPageState extends State<CallPage> {
           }
         });
       }
-      if (mounted) setState(() { loading = false; status = 'Ringing…'; });
+      if (mounted) setState(() { loading = false; status = remoteDescriptionSet ? 'Connected' : 'Ringing…'; });
     } catch (e) {
       if (mounted) setState(() { loading = false; status = 'Could not connect'; });
       if (widget.callId.isNotEmpty) {
