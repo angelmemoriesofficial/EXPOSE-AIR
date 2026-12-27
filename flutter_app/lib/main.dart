@@ -378,7 +378,7 @@ class _ContactsPageState extends State<ContactsPage> {
           title: Text(groupName, style: const TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text('${members.length} members • ${data['lastMessage'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
-            ChatRoomPage(peerId: members.firstWhere((x) => x != uid), peerName: groupName, chatId: d.id)));
+            ChatRoomPage(peerId: members.firstWhere((x) => x != uid), peerName: groupName, chatId: d.id))));
       }).toList());
     },
   );
