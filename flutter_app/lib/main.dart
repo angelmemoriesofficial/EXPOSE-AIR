@@ -1,4 +1,10 @@
+import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:record/record.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -268,28 +274,119 @@ class _ContactsPageState extends State<ContactsPage> {
 
 class ChatRoomPage extends StatefulWidget {
   final String peerId, peerName;
-  const ChatRoomPage({super.key, required this.peerId, required this.peerName});
+  final String? chatId;
+  const ChatRoomPage({super.key, required this.peerId, required this.peerName, this.chatId});
   @override State<ChatRoomPage> createState() => _ChatRoomPageState();
 }
 class _ChatRoomPageState extends State<ChatRoomPage> {
-  final input = TextEditingController(); bool sending = false;
+  final input = TextEditingController();
+  final recorder = AudioRecorder();
+  bool sending = false, recording = false;
   String get uid => FirebaseAuth.instance.currentUser!.uid;
-  String get cid => chatId(uid, widget.peerId);
-  @override void dispose() { input.dispose(); super.dispose(); }
+  String get cid => widget.chatId ?? chatId(uid, widget.peerId);
+  @override void dispose() { input.dispose(); recorder.dispose(); super.dispose(); }
+
+  Future<void> _sendPayload(Map<String, dynamic> payload, String preview) async {
+    final db = FirebaseFirestore.instance;
+    final chat = db.collection('chats').doc(cid);
+    final existing = await chat.get();
+    final members = List<String>.from(existing.data()?['members'] ?? [uid, widget.peerId]);
+    final names = Map<String, dynamic>.from(existing.data()?['memberNames'] ?? {});
+    names[uid] = displayName(FirebaseAuth.instance.currentUser);
+    if (widget.chatId == null) names[widget.peerId] = widget.peerName;
+    await chat.set({
+      'members': members, 'memberNames': names,
+      'lastMessage': preview, 'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    await chat.collection('messages').add({
+      'senderId': uid, 'createdAt': FieldValue.serverTimestamp(), ...payload,
+    });
+  }
   Future<void> send() async {
-    final text = input.text.trim(); if (text.isEmpty || sending) return;
+    final value = input.text.trim();
+    if (value.isEmpty || sending) return;
     setState(() => sending = true); input.clear();
-    try {
-      final db = FirebaseFirestore.instance; final chat = db.collection('chats').doc(cid);
-      final me = FirebaseAuth.instance.currentUser!;
-      await chat.set({'members': [uid, widget.peerId]..sort(), 'memberNames': {uid: displayName(me), widget.peerId: widget.peerName},
-        'lastMessage': text, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
-      await chat.collection('messages').add({'senderId': uid, 'text': text, 'type': 'text', 'createdAt': FieldValue.serverTimestamp()});
-    } catch (e) {
-      input.text = text;
+    try { await _sendPayload({'text': value, 'type': 'text'}, value); }
+    catch (e) {
+      input.text = value;
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('মেসেজ পাঠানো যায়নি: $e')));
     } finally { if (mounted) setState(() => sending = false); }
   }
+  Future<void> _upload(File file, String fileName, String type) async {
+    if (sending) return;
+    setState(() => sending = true);
+    try {
+      final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+      final ref = FirebaseStorage.instance.ref('chat_media/$cid/${DateTime.now().millisecondsSinceEpoch}_$safeName');
+      final task = await ref.putFile(file);
+      final url = await task.ref.getDownloadURL();
+      final preview = type == 'image' ? '📷 Photo' : type == 'audio' ? '🎤 Voice message' : '📎 $fileName';
+      await _sendPayload({'type': type, 'mediaUrl': url, 'fileName': fileName, 'text': ''}, preview);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ফাইল পাঠানো যায়নি। Firebase Storage চালু আছে কি না দেখুন। $e')));
+    } finally { if (mounted) setState(() => sending = false); }
+  }
+  Future<void> pickFile({bool imageOnly = false}) async {
+    try {
+      if (imageOnly) {
+        final x = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 82);
+        if (x != null) await _upload(File(x.path), x.name, 'image');
+      } else {
+        final result = await FilePicker.platform.pickFiles(type: FileType.any);
+        final x = result?.files.single;
+        if (x?.path != null) await _upload(File(x!.path!), x.name, 'file');
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ফাইল নির্বাচন করা যায়নি: $e')));
+    }
+  }
+  Future<void> toggleRecording() async {
+    try {
+      if (!recording) {
+        if (!await recorder.hasPermission()) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ভয়েস মেসেজের জন্য Microphone permission দিন।')));
+          return;
+        }
+        final path = '${Directory.systemTemp.path}/expose_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+        await recorder.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: path);
+        if (mounted) setState(() => recording = true);
+      } else {
+        final path = await recorder.stop();
+        if (mounted) setState(() => recording = false);
+        if (path != null) await _upload(File(path), 'voice_message.m4a', 'audio');
+      }
+    } catch (e) {
+      if (mounted) setState(() => recording = false);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Voice record করা যায়নি: $e')));
+    }
+  }
+
+  Widget _messageContent(Map<String, dynamic> m, bool mine) {
+    final type = (m['type'] ?? 'text').toString();
+    if (type == 'image' && m['mediaUrl'] != null) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(m['mediaUrl'], width: 220, fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const Text('ছবি লোড হয়নি'))),
+        if ((m['text'] ?? '').toString().isNotEmpty) Text(m['text'], style: TextStyle(color: mine ? Colors.white : ink)),
+      ]);
+    }
+    if ((type == 'audio' || type == 'file') && m['mediaUrl'] != null) {
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(type == 'audio' ? Icons.play_circle_fill : Icons.insert_drive_file,
+          color: mine ? Colors.white : blue, size: 28),
+        const SizedBox(width: 8),
+        Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(type == 'audio' ? 'Voice message' : (m['fileName'] ?? 'File').toString(),
+            style: TextStyle(color: mine ? Colors.white : ink, fontWeight: FontWeight.w600)),
+          TextButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('ফাইল লিংক: ${m['mediaUrl']}'))),
+            child: Text(type == 'audio' ? 'Play link' : 'Open file', style: TextStyle(color: mine ? Colors.white70 : blue))),
+        ])),
+      ]);
+    }
+    return Text((m['text'] ?? '').toString(), style: TextStyle(color: mine ? Colors.white : ink, fontSize: 15));
+  }
+
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Row(children: [
       UserAvatar(name: widget.peerName, size: 38, online: true), const SizedBox(width: 10),
@@ -317,20 +414,25 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(color: mine ? blue : Colors.white, borderRadius: BorderRadius.circular(18)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text((m['text'] ?? '').toString(), style: TextStyle(color: mine ? Colors.white : ink, fontSize: 15)),
+                _messageContent(m, mine),
                 const SizedBox(height: 3), Text(time, style: TextStyle(color: mine ? Colors.white70 : muted, fontSize: 10)),
               ]),
             ));
           }).toList());
         },
       )),
-      SafeArea(top: false, child: Container(color: Colors.white, padding: const EdgeInsets.fromLTRB(7, 7, 7, 7), child: Row(children: [
-        IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Emoji picker will be added in a later stage.'))), icon: const Icon(Icons.emoji_emotions_outlined, color: muted)),
+      SafeArea(top: false, child: Container(color: Colors.white, padding: const EdgeInsets.fromLTRB(5, 7, 5, 7), child: Row(children: [
+        PopupMenuButton<String>(onSelected: (v) => pickFile(imageOnly: v == 'image'),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'image', child: ListTile(dense: true, leading: Icon(Icons.image), title: Text('Photo'))),
+            PopupMenuItem(value: 'file', child: ListTile(dense: true, leading: Icon(Icons.attach_file), title: Text('File'))),
+          ], icon: const Icon(Icons.add_circle_outline, color: muted)),
+        IconButton(onPressed: toggleRecording, icon: Icon(recording ? Icons.stop_circle : Icons.mic,
+          color: recording ? Colors.red : muted)),
         Expanded(child: TextField(controller: input, minLines: 1, maxLines: 5, textInputAction: TextInputAction.send,
-          onSubmitted: (_) => send(), decoration: InputDecoration(hintText: 'Message', filled: true, fillColor: page,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          onSubmitted: (_) => send(), decoration: InputDecoration(hintText: recording ? 'Recording voice…' : 'Message',
+            filled: true, fillColor: page, contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)))),
-        IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('File and voice sharing will be added in later stages.'))), icon: const Icon(Icons.attach_file, color: muted)),
         IconButton(onPressed: sending ? null : send, icon: sending
           ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
           : const Icon(Icons.send_rounded, color: blue)),
