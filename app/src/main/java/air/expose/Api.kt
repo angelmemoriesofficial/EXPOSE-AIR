@@ -6,9 +6,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-// Set your Supabase anon/public key. Never use service_role here.
+// Supabase publishable key. Never use service_role here.
 const val BASE = "https://dzbsgsvddposiekfbuyb.supabase.co"
-const val KEY = "YOUR-ANON-KEY"
+const val KEY = "sb_publishable__GdeqrjiiJE6j47BEk0kYw_vZU0U4EL"
 
 class Api(context: Context) {
     private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
