@@ -1,0 +1,2 @@
+[functions.expose-air-send-push]
+verify_jwt = false
