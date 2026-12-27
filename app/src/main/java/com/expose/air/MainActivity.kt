@@ -90,7 +90,14 @@ fun ExposeAirApp() {
     val profilePrefs = remember { context.getSharedPreferences("expose_air_profile", android.content.Context.MODE_PRIVATE) }
     if (profilePhotoUri == null) profilePhotoUri = profilePrefs.getString("photo_uri", null)
     val firebaseAuth = remember { FirebaseAuth.getInstance() }
-    LaunchedEffect(firebaseAuth) { signedIn = firebaseAuth.currentUser != null }
+    DisposableEffect(firebaseAuth) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            signedIn = auth.currentUser != null
+            if (auth.currentUser != null) selected = "Chats"
+        }
+        firebaseAuth.addAuthStateListener(listener)
+        onDispose { firebaseAuth.removeAuthStateListener(listener) }
+    }
     LaunchedEffect(signedIn) {
         val user = firebaseAuth.currentUser
         val userId = user?.uid
@@ -147,7 +154,7 @@ fun ExposeAirApp() {
         Scaffold(
             containerColor = Navy,
             bottomBar = {
-                NavigationBar(containerColor = Panel, contentColor = Gold) {
+                if (signedIn) NavigationBar(containerColor = Panel, contentColor = Gold) {
                     listOf("Chats", "Contacts", "Calls", "Me").forEach { item ->
                         val icon = when (item) {
                             "Home" -> Icons.Default.Home
@@ -180,6 +187,23 @@ fun ExposeAirApp() {
                 contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (!signedIn) {
+                    item {
+                        LoginFirstScreen(
+                            auth = firebaseAuth,
+                            email = authEmail,
+                            onEmailChange = { authEmail = it },
+                            password = authPassword,
+                            onPasswordChange = { authPassword = it },
+                            mode = authMode,
+                            onModeChange = { authMode = it },
+                            busy = authBusy,
+                            onBusyChange = { authBusy = it },
+                            status = authMessage,
+                            onStatusChange = { authMessage = it }
+                        )
+                    }
+                } else {
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth()
@@ -514,7 +538,89 @@ fun ExposeAirApp() {
                     Text("BUILD STATUS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     Text("Offline message drafts now persist on this device. Internet delivery, accounts, real calls and nearby-device mesh are not active yet.", color = Muted, fontSize = 12.sp)
                 }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun LoginFirstScreen(
+    auth: FirebaseAuth,
+    email: String,
+    onEmailChange: (String) -> Unit,
+    password: String,
+    onPasswordChange: (String) -> Unit,
+    mode: String,
+    onModeChange: (String) -> Unit,
+    busy: Boolean,
+    onBusyChange: (Boolean) -> Unit,
+    status: String,
+    onStatusChange: (String) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(26.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth().background(Color(0xFF0A66FF), RoundedCornerShape(22.dp)).padding(20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(76.dp).background(Color.White, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+                        Text("EXPOSE", color = Color(0xFF0A66FF), fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 1, softWrap = false)
+                    }
+                    Text("EXPOSE AIR", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text("YOUR CONNECTION. YOUR CONTROL.", color = Color.White.copy(alpha = 0.9f), fontSize = 10.sp, letterSpacing = 1.sp)
+                }
+            }
+            Text("Welcome back", color = Color(0xFF172B4D), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text("Sign in to continue to your private space.", color = Muted, fontSize = 13.sp)
+            PhoneOtpLoginPanel(auth)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = mode == "Sign in", onClick = { onModeChange("Sign in"); onStatusChange("") }, label = { Text("Sign in") })
+                FilterChip(selected = mode == "Create account", onClick = { onModeChange("Create account"); onStatusChange("") }, label = { Text("Create account") })
+            }
+            OutlinedTextField(value = email, onValueChange = onEmailChange, modifier = Modifier.fillMaxWidth(), label = { Text("Email address") }, singleLine = true)
+            OutlinedTextField(value = password, onValueChange = onPasswordChange, modifier = Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+            Button(
+                onClick = {
+                    if (email.isBlank() || password.length < 6) onStatusChange("Enter a valid email and a password with at least 6 characters.")
+                    else {
+                        onBusyChange(true)
+                        onStatusChange("Connecting securely…")
+                        val task = if (mode == "Sign in") auth.signInWithEmailAndPassword(email.trim(), password)
+                                   else auth.createUserWithEmailAndPassword(email.trim(), password)
+                        task.addOnCompleteListener { result ->
+                            onBusyChange(false)
+                            if (result.isSuccessful) onStatusChange(if (mode == "Sign in") "Signed in successfully." else "Account created successfully.")
+                            else {
+                                val error = result.exception
+                                val code = (error as? FirebaseAuthException)?.errorCode
+                                onStatusChange(buildString {
+                                    append(error?.localizedMessage ?: "Authentication failed. Please try again.")
+                                    if (!code.isNullOrBlank()) append(" (").append(code).append(")")
+                                })
+                            }
+                        }
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.White)
+            ) {
+                if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text(if (mode == "Sign in") "Sign in" else "Create account")
+            }
+            if (status.isNotBlank()) Text(status, color = if (status.contains("success", true)) Gold else Muted, fontSize = 12.sp)
+            Text("Your account and conversations stay private.", color = Muted, fontSize = 11.sp)
         }
     }
 }
