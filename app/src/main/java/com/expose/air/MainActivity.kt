@@ -15,6 +15,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -40,7 +42,7 @@ import androidx.compose.ui.unit.sp
 
 private val Navy = Color(0xFFF2F6FC)
 private val Panel = Color(0xFFFFFFFF)
-private val Gold = Color(0xFF1684F8)
+private val Gold = Color(0xFF0A66FF)
 private val Muted = Color(0xFF71839B)
 private val ExposeRed = Color(0xFFE53935)
 
@@ -98,7 +100,7 @@ fun ExposeAirApp() {
             containerColor = Navy,
             bottomBar = {
                 NavigationBar(containerColor = Panel, contentColor = Gold) {
-                    listOf("Home", "Chats", "Contacts", "Calls", "Files", "Profile").forEach { item ->
+                    listOf("Chats", "Contacts", "Calls", "Me").forEach { item ->
                         val icon = when (item) {
                             "Home" -> Icons.Default.Home
                             "Chats" -> Icons.Default.Chat
@@ -131,35 +133,52 @@ fun ExposeAirApp() {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .background(Color(0xFF0A66FF), RoundedCornerShape(18.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box(
-                            modifier = Modifier.size(46.dp).background(Gold, RoundedCornerShape(14.dp)),
+                            modifier = Modifier.size(46.dp).background(Color.White, RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center
-                        ) { Row { Text("E", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp); Text("X", color = ExposeRed, fontWeight = FontWeight.Black, fontSize = 18.sp); Text("POSE", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp) } }
+                        ) { Row { Text("E", color = Color(0xFF0A66FF), fontWeight = FontWeight.Black, fontSize = 18.sp); Text("X", color = ExposeRed, fontWeight = FontWeight.Black, fontSize = 18.sp); Text("POSE", color = Color(0xFF0A66FF), fontWeight = FontWeight.Black, fontSize = 18.sp) } }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("EXPOSE AIR", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color(0xFF172B4D))
-                            Text("YOUR CONNECTION. YOUR CONTROL.", fontSize = 9.sp, color = Gold, letterSpacing = 1.2.sp)
+                            Text("EXPOSE AIR", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color.White)
+                            Text("YOUR CONNECTION. YOUR CONTROL.", fontSize = 9.sp, color = Color.White.copy(alpha = 0.82f), letterSpacing = 1.2.sp)
                         }
-                        IconButton(onClick = { selected = "Profile" }) {
-                            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Gold)
+                        IconButton(onClick = { selected = "Me" }) {
+                            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.White)
                         }
                     }
                 }
                 item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Panel),
-                        shape = RoundedCornerShape(24.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
-                    ) {
-                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("STAY CONNECTED", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text("Communication without limits.", color = Color(0xFF172B4D), fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                            Text("Chat, call and share. Messages can be prepared offline and sent when a connection is available.", color = Muted, fontSize = 13.sp)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.WifiOff, contentDescription = null, tint = Gold, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(7.dp))
-                                Text("Offline-ready interface • ${queuedMessages.size} saved", color = Gold, fontSize = 12.sp)
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("MOMENTS", modifier = Modifier.padding(horizontal = 16.dp), color = Color(0xFF172B4D), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(66.dp)) {
+                                    Box(Modifier.size(58.dp).background(Color(0xFFEAF2FF), CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Add, contentDescription = "Add moment", tint = Gold, modifier = Modifier.size(30.dp))
+                                    }
+                                    Spacer(Modifier.height(5.dp))
+                                    Text("My story", color = Muted, fontSize = 11.sp)
+                                }
+                                savedContacts.take(12).forEach { contact ->
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(66.dp)) {
+                                        Box(Modifier.size(58.dp).background(Brush.linearGradient(listOf(Color(0xFF0A66FF), Color(0xFF69B5FF))), CircleShape).padding(3.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                                            Text((contact["name"] ?: "E").take(1).uppercase(), color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        Spacer(Modifier.height(5.dp))
+                                        Text((contact["name"] ?: "Contact").take(9), color = Muted, fontSize = 11.sp, maxLines = 1)
+                                    }
+                                }
+                                if (savedContacts.isEmpty()) {
+                                    Column(verticalArrangement = Arrangement.Center, modifier = Modifier.height(78.dp)) {
+                                        Text("Add contacts to see their Moments here.", color = Muted, fontSize = 12.sp)
+                                    }
+                                }
                             }
                         }
                     }
@@ -168,6 +187,36 @@ fun ExposeAirApp() {
                     Text(selected.uppercase(), color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     when (selected) {
                         "Chats" -> {
+                            Text("RECENT CHATS", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search by phone number") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Muted) })
+                            if (savedContacts.isEmpty()) {
+                                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = Gold, modifier = Modifier.size(34.dp))
+                                        Spacer(Modifier.height(8.dp))
+                                        Text("No conversations yet", color = Color(0xFF172B4D), fontWeight = FontWeight.Bold)
+                                        Text("Open Contacts and add people to start.", color = Muted, fontSize = 12.sp)
+                                        TextButton(onClick = { selected = "Contacts" }) { Text("Find contacts", color = Gold) }
+                                    }
+                                }
+                            } else {
+                                savedContacts.forEach { contact ->
+                                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Box(Modifier.size(48.dp).background(Color(0xFFEAF2FF), CircleShape), contentAlignment = Alignment.Center) {
+                                                Text((contact["name"] ?: "E").take(1).uppercase(), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(contact["name"] ?: "EXPOSE AIR User", color = Color(0xFF172B4D), fontWeight = FontWeight.SemiBold)
+                                                Text(contact["phone"] ?: "Tap to open contact", color = Muted, fontSize = 12.sp)
+                                            }
+                                            Icon(Icons.Default.Call, contentDescription = "Call", tint = Gold)
+                                        }
+                                    }
+                                }
+                            }
+                            Text("MESSAGE DRAFTS", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             OutlinedTextField(
                                 value = message, onValueChange = { message = it },
                                 modifier = Modifier.fillMaxWidth(),
@@ -279,7 +328,7 @@ fun ExposeAirApp() {
                             }
                             Text("This shares through apps installed on your phone. Direct EXPOSE AIR user-to-user transfer and offline nearby sharing are not connected yet.", color = Muted, fontSize = 12.sp)
                         }
-                        "Profile" -> {
+                        "Me", "Profile" -> {
                             ProfilePhotoCard(profilePhotoUri, onPhotoSelected = { uri -> profilePhotoUri = uri.toString(); profilePrefs.edit().putString("photo_uri", uri.toString()).apply() }, onPhotoRemoved = { profilePhotoUri = null; profilePrefs.edit().remove("photo_uri").apply() })
                             FeatureCard("EXPOSE AIR account", "Create an account or sign in to use your private communication space.", Icons.Default.Person)
                             PhoneOtpLoginPanel(firebaseAuth)
