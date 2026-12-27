@@ -188,9 +188,19 @@ fun ExposeAirApp() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
-                            modifier = Modifier.size(46.dp).background(Color.White, RoundedCornerShape(14.dp)),
+                            modifier = Modifier.size(width = 58.dp, height = 46.dp).background(Color.White, RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center
-                        ) { Row { Text("E", color = Color(0xFF0A66FF), fontWeight = FontWeight.Black, fontSize = 18.sp); Text("X", color = ExposeRed, fontWeight = FontWeight.Black, fontSize = 18.sp); Text("POSE", color = Color(0xFF0A66FF), fontWeight = FontWeight.Black, fontSize = 18.sp) } }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(0.dp)
+                            ) {
+                                Text("E", color = Color(0xFF0A66FF), fontWeight = FontWeight.Black, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                                Text("X", color = ExposeRed, fontWeight = FontWeight.Black, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                                Text("POSE", color = Color(0xFF0A66FF), fontWeight = FontWeight.Black, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                            }
+                        }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text("EXPOSE AIR", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color.White)
@@ -201,7 +211,7 @@ fun ExposeAirApp() {
                         }
                     }
                 }
-                item {
+                if (selected == "Chats") item {
                     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("MOMENTS", modifier = Modifier.padding(horizontal = 16.dp), color = Color(0xFF172B4D), fontSize = 15.sp, fontWeight = FontWeight.Bold)
