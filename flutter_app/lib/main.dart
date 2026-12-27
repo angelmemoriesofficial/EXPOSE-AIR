@@ -156,7 +156,7 @@ class _ChatsPageState extends State<ChatsPage> {
               final m = d.data(); final members = List<String>.from(m['members'] ?? []);
               final other = members.firstWhere((x) => x != uid, orElse: () => uid);
               final names = Map<String, dynamic>.from(m['memberNames'] ?? {});
-              final name = (names[other] ?? 'EXPOSE AIR user').toString().toLowerCase();
+              final name = (m['isGroup'] == true ? (m['groupName'] ?? 'Group') : (names[other] ?? 'EXPOSE AIR user')).toString().toLowerCase();
               return q.isEmpty || name.contains(q) || (m['lastMessage'] ?? '').toString().toLowerCase().contains(q);
             }).toList();
             if (filtered.isEmpty) return const _EmptyState(icon: Icons.forum_outlined, title: 'No conversations yet', sub: 'Add a friend and start chatting.');
@@ -311,7 +311,7 @@ class _ContactsPageState extends State<ContactsPage> {
         builder: (context, refresh) => AlertDialog(
           title: const Text('Create group'),
           content: SizedBox(width: double.maxFinite, height: 380, child: Column(children: [
-            TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Group name')),
+            TextField(controller: nameController, onChanged: (_) => refresh(() {}), decoration: const InputDecoration(labelText: 'Group name')),
             const SizedBox(height: 8),
             Expanded(child: ListView(children: users.docs.where((d) => d.id != uid).map((d) {
               final person = (d.data()['name'] ?? d.data()['email'] ?? 'User').toString();
